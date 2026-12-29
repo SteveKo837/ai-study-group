@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>形式化驗證入門：讓電腦幫你想「萬一」</title>
+<meta name="claude:search" content="形式化驗證與 TLA+ / TLC 的圖解入門簡報，用生活比喻說明自動下單系統裡找到的四個時序漏洞。可用方向鍵翻頁，按 N 看講稿。">
+
+<style>*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0e1626;overflow:hidden}
+body{font-family:'Noto Sans TC',system-ui,sans-serif;color:#1d2b44}
+#deck{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;width:100%;height:100%;scrollbar-width:none}
+#deck::-webkit-scrollbar{display:none}
+.page{flex:0 0 100%;min-width:0;height:100%;scroll-snap-align:start;position:relative;overflow:hidden}
+.stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform:translate(-50%,-50%) scale(var(--s,1));background:#f7f5ef;padding:56px 72px;display:flex;flex-direction:column;gap:28px}
+.dark{background:#1d2b44;color:#f7f5ef}.center{justify-content:center;align-items:center;text-align:center}
+.hero{font-size:130px}h1{font-size:76px}.sub{font-size:32px;color:#b9c7e0}
+h2{font-size:48px;line-height:1.25}h3{font-size:36px}.k{font-size:24px;font-weight:700;color:#c2571a;margin-bottom:-20px}
+.flow{display:flex;align-items:stretch;justify-content:center;gap:14px;flex:1;max-height:330px;margin-block:auto}
+.case{max-height:210px}.wide{gap:30px}
+.card{background:#fff;border:4px solid #1d2b44;border-radius:22px;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;gap:4px}
+.card b{font-size:30px}.card small{font-size:24px;color:#56647e}.tight .card b{font-size:26px}
+.card.red{border-color:#d64545;background:#fdeaea}.card.green{border-color:#2f9e6e;background:#e6f6ee}
+.ic{font-size:64px;line-height:1.15}.xl{font-size:120px}.case .ic{font-size:52px}
+.ar{align-self:center;font-size:32px;color:#8794ab}
+.big{font-size:36px;text-align:center}.red,.bad{color:#d64545}
+.two{display:flex;gap:48px;flex:1;align-items:center;justify-content:center}
+figure{text-align:center;font-size:28px}figure svg{width:480px;height:367px;display:block;margin-bottom:12px}
+.panel{flex:1;background:#fff;border-radius:26px;padding:36px;text-align:center;font-size:34px;line-height:1.5;align-self:stretch;display:flex;flex-direction:column;justify-content:center;border:4px solid #dcd8cc}
+.panel.good{border-color:#2f9e6e}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;flex:1}
+.life{font-size:32px;background:#ffefc7;border-radius:18px;padding:18px 28px;text-align:center}
+.fix{font-size:30px;background:#1d2b44;color:#fff;border-radius:18px;padding:20px 28px;display:flex;gap:18px;justify-content:center;align-items:center}
+.code{align-items:stretch}pre{font:22px/1.5 ui-monospace,Menlo,monospace;background:#1d2b44;color:#eef2fb;border-radius:20px;padding:26px 30px}
+pre .c{color:#93a6c9}pre .bad{color:#ff9b9b;font-weight:700}
+.legend{font-size:28px;display:flex;flex-direction:column;justify-content:center;gap:22px}.legend code{background:#e8e4d8;border-radius:8px;padding:2px 12px}
+.nums{display:flex;gap:28px;flex:1;align-items:center}.nums div{flex:1;text-align:center;background:#fff;border-radius:26px;padding:44px 8px;border:4px solid #1d2b44}
+.nums b{font-size:110px;line-height:1.2}.nums i{font-size:44px;font-style:normal}.nums p{font-size:28px}
+ol{list-style:none;font-size:40px;display:flex;flex-direction:column;gap:30px;flex:1;justify-content:center}.q{font-size:32px;color:#ffd36b}
+table{border-collapse:collapse;width:100%;font-size:32px;background:#fff;margin-top:12px}td,th{border:3px solid #1d2b44;padding:18px 26px;text-align:left}th{background:#1d2b44;color:#fff}code{font-family:ui-monospace,Menlo,monospace}pre b{color:#ffd36b}
+aside{display:none}
+#bar{position:fixed;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;z-index:2}
+#bar button{font:16px sans-serif;background:#000a;color:#fff;border:1px solid #fff6;border-radius:8px;padding:8px 14px;cursor:pointer}
+#bar span{color:#fff;font:14px sans-serif;background:#000a;padding:6px 8px;border-radius:6px}
+#note{position:fixed;left:14px;right:14px;bottom:64px;background:#000e;color:#fff;border-radius:12px;padding:16px 20px;font-size:17px;line-height:1.7;display:none;max-height:40vh;overflow:auto;z-index:2}</style></head><body><main id="deck"><section class="page"><div class="stage dark center"><div class="hero">🤖🔍</div><h1>讓電腦幫你想「萬一」</h1><p class="sub">形式化驗證 × TLA+ / TLC：拿真實抓到的 bug 來講</p><aside>開場問大家：你有沒有遇過「照理說不可能發生」的 bug？今天講一個專門找這種 bug 的方法。</aside></div></section><section class="page"><div class="stage "><p class="k">起點｜Lauren Tan（SpaceXSI）・AI Engineer CODE 2026</p><h2>程式都是 AI 寫的，憑什麼相信？</h2><svg width="760" height="330" viewBox="0 0 760 330" aria-label="三層金字塔：上層是寫成文字的規則，中層是執行時與形式化驗證，底層是架構、lint、型別" style="align-self:center"><path d="M380 5L493 108H267Z" fill="#fdeaea" stroke="#d64545" stroke-width="4"/><path d="M262 113H498L611 216H149Z" fill="#ffefc7" stroke="#c2571a" stroke-width="4"/><path d="M144 221H616L729 324H31Z" fill="#e6f6ee" stroke="#2f9e6e" stroke-width="4"/><g font-size="26" text-anchor="middle" fill="#1d2b44"><text x="380" y="88">📄 寫規則</text><text x="380" y="174" font-weight="700">🔍 執行時驗證・形式化驗證</text><text x="380" y="282">🧱 架構・lint・型別</text></g></svg><p class="big">別只用講的，<b>讓機器擋</b></p><aside>出處：Lauren Tan 的演講 All Code Is Slop (Except Mine)，youtube.com/watch?v=O_zcc6Xl12g。重點：把你對 AI 的糾正變成機器可以自動檢查的東西；只寫成文字的規則是最弱的一層。金字塔是依第三方摘要簡化畫的，上台前請對一下原影片。</aside></div></section><section class="page"><div class="stage "><p class="k">起點｜兩種工具</p><h2>這個團隊拿它做什麼？</h2><div class="two"><div class="panel"><div class="ic xl">🔔</div><h3>TLA+</h3><p>跨裝置的<b>通知流程</b><br>有沒有漏掉的順序</p></div><div class="panel"><div class="ic xl">📜</div><h3>Lean</h3><p>自製<b>列表元件</b><br>證明畫面不閃、不抖的性質</p></div></div><p class="big">今天：TLA+ 用在<b>下單風控</b> ➜</p><aside>來源同上，依第三方摘要整理。Lean 那個對象原文是自製的 virtualization library，列表元件是白話說法。摘要提到形式化驗證的部分仍屬實驗性質。這一頁接到後面：我們也是從這支影片得到靈感，才在風控上做試點。</aside></div></section><section class="page"><div class="stage "><h2>測試 vs 形式化驗證</h2><div class="two"><figure><svg width="340" height="260" viewBox="0 0 340 260" aria-label="迷宮"><path d="M10 10H330V250H10Z" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M10 90H90" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M90 10V50" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M170 10V130" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M90 90V170H250" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M250 90V170" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M250 90H330" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M170 210V250" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M10 170H50" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M90 210H170" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M40 40V130H130V190H300V220" fill="none" stroke="#2f9e6e" stroke-width="6" stroke-dasharray="12 8"/><text x="285" y="62" font-size="42" text-anchor="middle">🕳️</text></svg><figcaption><b>測試</b><br>挑幾條路走走看</figcaption></figure><figure><svg width="340" height="260" viewBox="0 0 340 260" aria-label="迷宮"><rect x="10" y="10" width="320" height="240" fill="#bfe3ff"/><path d="M10 10H330V250H10Z" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M10 90H90" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M90 10V50" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M170 10V130" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M90 90V170H250" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M250 90V170" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M250 90H330" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M170 210V250" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M10 170H50" fill="none" stroke="#1d2b44" stroke-width="6"/><path d="M90 210H170" fill="none" stroke="#1d2b44" stroke-width="6"/><text x="285" y="62" font-size="42" text-anchor="middle">🕳️</text></svg><figcaption><b>形式化驗證</b><br>灌水進迷宮，每個角落都淹到</figcaption></figure></div><aside>測試：我想得到的情境才測得到。形式化驗證：在我畫出來的迷宮裡，每一條路都走完。右上角的洞就是沒人想到要去走的地方。</aside></div></section><section class="page"><div class="stage "><h2>難抓的不是算錯，是「剛好撞在一起」</h2><div class="flow "><div class="card "><div class="ic">🧠</div><b>下單模型</b><small>每分鐘出主意</small></div><div class="ar">➜</div><div class="card "><div class="ic">🧑‍🍳</div><b>下單服務</b><small>檢查後送單</small></div><div class="ar">➜</div><div class="card "><div class="ic">🏦</div><b>券商</b><small>成交、取消</small></div><div class="ar">➜</div><div class="card "><div class="ic">🧹</div><b>收盤程式</b><small>收尾、減倉</small></div></div><p class="big">四個人，各看各的錶 ⏰</p><aside>比喻：餐廳外場、廚房、收銀、打烊清潔。每個人自己都沒做錯，順序一交錯就出事：剛結完帳又送一道菜。</aside></div></section><section class="page"><div class="stage "><h2>兩個名字，一套工具</h2><div class="two"><div class="panel"><div class="ic xl">📜</div><h3>TLA+</h3><p>寫<b>遊戲規則</b>的語言</p></div><div class="panel"><div class="ic xl">🦾</div><h3>TLC</h3><p>不會累的玩家<br><b>每一局都玩過</b></p></div></div><aside>TLA+ 是 Leslie Lamport 設計的規格語言（數學式描述系統）。TLC 是它的模型檢查器：把所有可能的狀態窮舉出來。今天只要記：一個寫規則，一個跑規則。</aside></div></section><section class="page"><div class="stage "><h2>規則書只要寫三件事</h2><div class="flow wide"><div class="card "><div class="ic">🎬</div><b>開局</b><small>Init</small></div><div class="ar">➜</div><div class="card "><div class="ic">♟️</div><b>可以走的步</b><small>Next</small></div><div class="ar">➜</div><div class="card red"><div class="ic">🚫</div><b>絕不能發生</b><small>Invariant</small></div></div><aside>Init：一開始長什麼樣。Next：任何人下一步可以做什麼。Invariant：不管怎麼走，這件事永遠要成立。寫不出第三項，通常代表自己也沒想清楚系統的安全條件。</aside></div></section><section class="page"><div class="stage "><p class="k">手上有 2 股，不可以賣超過 2 股</p><h2>原本的程式長這樣</h2><div class="two code"><pre style="font-size:20px;line-height:1.4;padding:22px 30px">class Account:
+    def __init__(self):
+        self.held = 2      # 實際持有
+        self.snapshot = 2  # 畫面上看到的
+        self.sold = 0      # 已送出的賣單
+
+    def sell(self):        # 下單服務
+        if self.snapshot &gt;= 2:
+            self.sold += 2
+
+    def refresh(self):     # 另一支排程更新畫面
+        self.snapshot = self.held - self.sold
+
+def test_sell():
+    a = Account()
+    a.sell(); a.refresh(); a.sell()
+    assert a.sold &lt;= a.held   # 通過 ✅</pre><div class="legend"><p>測試是綠的 ✅</p><p>因為順序是<br>我們排的</p><p class="bad">如果是<br>sell → sell 呢？</p></div></div><aside>先給大家看一段很普通的 Python：下單前看畫面上的持股。這個測試真的會通過，因為它剛好在兩次下單之間更新了畫面。下一頁把同一段邏輯翻成 TLA+，順序交給 TLC 排。</aside></div></section><section class="page"><div class="stage "><p class="k">sell() → Sell　refresh() → Refresh　assert → Safe</p><h2>翻成 TLA+，bug 就現形</h2><div class="two code"><pre><span class="c">\* 開局：有 2 股、畫面顯示 2 股、賣了 0</span>
+Init    == held = 2 /\ snap = 2 /\ sold = 0
+
+<span class="c">\* 看到畫面上還有，就送賣單</span>
+Sell    == snap >= 2 /\ sold' = sold + 2
+           /\ UNCHANGED &lt;&lt;held, snap&gt;&gt;
+
+<span class="c">\* 畫面更新</span>
+Refresh == snap' = held - sold
+           /\ UNCHANGED &lt;&lt;held, sold&gt;&gt;
+
+Next    == Sell \/ Refresh
+<span class="bad">Safe    == sold &lt;= held</span></pre>
+<div class="legend"><p><code>/\</code> 而且</p><p><code>\/</code> 或者</p><p><code>x'</code> 下一步的 x</p><p class="bad">❌ TLC 1 秒：<br>賣 → 賣 → 4 股</p></div></div><aside>這段真的跑過 TLC：Safe 被違反，劇本是「賣、賣」，畫面還沒更新就又賣一次。注意我們沒告訴它「畫面會慢」這個劇本，只告訴它賣和更新是兩個獨立的動作。</aside></div></section><section class="page"><div class="stage "><h2>一層一層，把所有走法攤開</h2><svg width="1080" height="360" viewBox="0 0 1080 360" aria-label="狀態樹：一層一層展開，紅色那條走到壞結局"><line x1="540" y1="30" x2="270" y2="130" stroke="#d64545" stroke-width="8"/><line x1="540" y1="30" x2="810" y2="130" stroke="#9aa7bd" stroke-width="4"/><line x1="270" y1="130" x2="135" y2="230" stroke="#9aa7bd" stroke-width="4"/><line x1="270" y1="130" x2="405" y2="230" stroke="#d64545" stroke-width="8"/><line x1="810" y1="130" x2="675" y2="230" stroke="#9aa7bd" stroke-width="4"/><line x1="810" y1="130" x2="945" y2="230" stroke="#9aa7bd" stroke-width="4"/><line x1="405" y1="230" x2="405" y2="325" stroke="#d64545" stroke-width="8"/><circle cx="540" cy="30" r="28" fill="#fff" stroke="#1d2b44" stroke-width="4"/><circle cx="270" cy="130" r="28" fill="#fff" stroke="#1d2b44" stroke-width="4"/><circle cx="810" cy="130" r="28" fill="#fff" stroke="#1d2b44" stroke-width="4"/><circle cx="135" cy="230" r="28" fill="#fff" stroke="#1d2b44" stroke-width="4"/><circle cx="405" cy="230" r="28" fill="#fff" stroke="#1d2b44" stroke-width="4"/><circle cx="675" cy="230" r="28" fill="#fff" stroke="#1d2b44" stroke-width="4"/><circle cx="945" cy="230" r="28" fill="#fff" stroke="#1d2b44" stroke-width="4"/><circle cx="405" cy="325" r="28" fill="#d64545" stroke="#1d2b44" stroke-width="4"/><text x="405" y="338" font-size="34" text-anchor="middle">💥</text></svg><p class="big">撞到壞事 → 直接給你<b class="red">重現劇本</b> 🎞️<br><small>走法很笨很簡單，<b>難的是狀態多到爆</b> ➜</small></p><aside>每個圓是系統的一個狀態。TLC 一層一層展開，所以第一次撞到的劇本通常就是最短的。拿到的不是「可能有問題」，是一步一步的重現步驟。</aside></div></section><section class="page"><div class="stage "><p class="k">我們最大的一張考卷（實跑）</p><h2>難在哪？路會爆炸</h2><div class="nums"><div><b>4.73<i>億</i></b><p>走出來的<br>狀態</p></div><div><b>1.74<i>億</i></b><p>扣掉重複<br>真正不同的</p></div><div><b>52<i>分</i></b><p>單核心<br>跑到全部走完</p></div></div><p class="big">修了兩個 bug、模型多幾個狀態：<b>8,658 萬 → 1.74 億</b> 📈</p><aside>這是 explore_AtMostOncePerDecision_t2：故障全開，世界只有 3 根 K 棒。4 根 K 棒的版本 50 分鐘跑不完。加一點點東西，狀態數就翻倍。</aside></div></section><section class="page"><div class="stage "><p class="k">自己寫 for 迴圈會卡住的地方</p><h2>TLC 的價值：替你扛這些</h2><div class="grid"><div class="card"><div class="ic">🔖</div><b>只記指紋</b><small>不存整個狀態</small></div><div class="card"><div class="ic">💾</div><b>記憶體不夠</b><small>排隊清單寫到硬碟</small></div><div class="card"><div class="ic">🎞️</div><b>最短劇本</b><small>一層一層走的好處</small></div><div class="card"><div class="ic">🎲</div><b>會漏看嗎</b><small>它自己估：約 0.1%</small></div><div class="card"><div class="ic">⚡</div><b>多核心</b><small>我們為了重現只用 1</small></div><div class="card"><div class="ic">🚦</div><b>結束碼</b><small>直接接進 CI</small></div></div><aside>指紋是每個狀態壓成 64 位元的代號，1.74 億個約 1.4 GB。指紋撞號時會漏看一個狀態，TLC 跑完會印出估計機率；0.1% 是上面那次實跑的估計值 9.8E-4。另外還有對稱性化簡等手法，我們沒用到。</aside></div></section><section class="page"><div class="stage "><p class="k">像地震演習：TLC 不會自己發明故障，要有人（或 AI）寫</p><h2>想考什麼，就把災難寫進去</h2><div class="grid"><div class="card"><div class="ic">🔌</div><b>程式重啟</b></div><div class="card"><div class="ic">📭</div><b>訊息弄丟</b></div><div class="card"><div class="ic">🧊</div><b>取消卡住</b></div><div class="card"><div class="ic">😴</div><b>排程沒跑</b></div><div class="card"><div class="ic">👯</div><b>跑了兩次</b></div><div class="card"><div class="ic">🐢</div><b>畫面過期</b></div></div><aside>正常世界通常都沒事。把故障當成「也可以走的步」寫進規則，TLC 就會自由組合它們。沒寫進去的故障，它永遠不會報。</aside></div></section><section class="page"><div class="stage "><p class="k">誰想情境</p><h2>跟 unit test 差在哪？</h2><div class="two"><div class="panel"><div class="ic xl">✍️</div><h3>Unit test</h3><p><b>你</b>排好順序<br>「先 A 再 B，要得到 C」<br>測真的程式</p></div><div class="panel good"><div class="ic xl">🤖</div><h3>TLA+ / TLC</h3><p>你只寫<b>動作</b>和<b>禁忌</b><br>順序由 <b>TLC</b> 全排<br>驗的是模型</p></div></div><p class="big">TLC 找劇本 ➜ 寫成 unit test 留下來</p><aside>10 行範例：unit test 要你先想到「畫面沒更新又賣一次」才寫得出來；TLC 不用你想到。兩者搭著用。</aside></div></section><section class="page"><div class="stage "><h2>實戰：自動下單系統的四個漏洞</h2><div class="flow tight"><div class="card "><div class="ic">🧠</div><b>模型決定</b><small></small></div><div class="ar">➜</div><div class="card "><div class="ic">📮</div><b>訊息佇列</b><small></small></div><div class="ar">➜</div><div class="card red"><div class="ic">🛂</div><b>風控下單</b><small>① 過期決定<br>② 舊畫面</small></div><div class="ar">➜</div><div class="card red"><div class="ic">🏦</div><b>券商</b><small>③ 回報弄丟</small></div><div class="ar">➜</div><div class="card red"><div class="ic">🧹</div><b>收盤減倉</b><small>④ 回補過頭</small></div></div><aside>先給地圖。接下來四個案例各用一個生活比喻。股票名詞只需要知道：回補 = 把借來賣掉的股票買回來還。</aside></div></section><section class="page"><div class="stage "><p class="k">案例 ①｜過期的決定</p><h2>照著昨天的紙條去買菜</h2><div class="life">🗒️ 紙條寫「買」，但那是很久以前寫的</div><div class="flow case"><div class="card "><div class="ic">🧠</div><b>14:00</b><small>決定：買</small></div><div class="ar">➜</div><div class="card "><div class="ic">🔌</div><b>服務重啟</b><small>停了幾分鐘</small></div><div class="ar">➜</div><div class="card red"><div class="ic">💸</div><b>14:07</b><small>照舊下單</small></div></div><div class="fix"><span>✅</span><span>紙條蓋時間戳，超過 <b>3 分鐘</b>就丟掉</span></div><aside>怎麼找到的：風控地圖本來就懷疑，TLC 把「重啟 + 重播訊息」寫進去後走出劇本，Java 測試也重現。修法：RiskEngine 檢查決策年齡（預設 180 秒），過期回 STALE_DECISION。</aside></div></section><section class="page"><div class="stage "><p class="k">案例 ②｜帳戶畫面沒更新</p><h2>看著冰箱照片買牛奶</h2><div class="life">📷 照片裡沒牛奶 → 買。照片還沒重拍 → 又買</div><div class="flow case"><div class="card "><div class="ic">📷</div><b>看快照</b><small>沒持股</small></div><div class="ar">➜</div><div class="card "><div class="ic">🛒</div><b>下單</b><small>快照沒變</small></div><div class="ar">➜</div><div class="card red"><div class="ic">🛒</div><b>再下一張</b><small>超過上限</small></div></div><div class="fix"><span>✅</span><span>下單後立刻在清單記一筆「<b>已在路上</b>」</span></div><aside>怎麼找到的：TLC 在 336 的答案卷測試裡自己發現的新問題，我們原本不知道。服務重啟後一次消化一堆舊訊息，快照快取還沒更新，單檔上限和「賣出不超過持有」都失效。修法：recordPlaced 把在途單疊進快取。</aside></div></section><section class="page"><div class="stage "><p class="k">案例 ③｜成交了，但沒人知道</p><h2>包裹簽收單掉了</h2><div class="life">📦 東西寄到了，回條在路上不見</div><div class="flow case"><div class="card red"><div class="ic">📨</div><b>寄出沒掛號</b><small>送達不保證</small></div><div class="ar">➜</div><div class="card red"><div class="ic">🌅</div><b>重開機失憶</b><small>忘了還在追</small></div><div class="ar">➜</div><div class="card red"><div class="ic">📞</div><b>電話沒接通</b><small>就當沒寄到</small></div></div><div class="fix"><span>✅</span><span>改寄<b>掛號</b>・開工先<b>對帳</b>・沒接通就<b>回撥確認</b></span></div><aside>三條路：Kafka sink 沒設送達保證；冷啟動丟掉晚成交追蹤；閘道逾時被記成 FAILED（其實券商收到了）。修法：AT_LEAST_ONCE、啟動對帳 BrokerReconciler、用 client_order_id 回查。注意：訊息佇列只有一份副本，它自己弄丟的情況沒修，仍是已知風險。</aside></div></section><section class="page"><div class="stage "><p class="k">案例 ④｜收盤回補翻倉</p><h2>兩個人同時幫你還同一筆錢</h2><div class="life">💳 你以為舊的轉帳取消了，就再轉一次</div><div class="flow case"><div class="card "><div class="ic">📉</div><b>欠 2 股</b><small></small></div><div class="ar">➜</div><div class="card "><div class="ic">🧊</div><b>舊買單 1 股</b><small>取消卡住</small></div><div class="ar">➜</div><div class="card "><div class="ic">🧹</div><b>收盤程式</b><small>照欠 2 股買 2</small></div><div class="ar">➜</div><div class="card red"><div class="ic">😵</div><b>兩張都成交</b><small>反而多 1 股</small></div></div><div class="fix"><span>🛠️</span><span><b>找到了，還沒修</b>（收盤前要不要擋單，等拍板）</span></div><aside>怎麼找到的：收盤減倉的規格，故障開「取消卡住」。更陰的版本：窗口內新送的回補單瞬間成交，跟收盤單疊加，而且沒有任何告警。另一個相關洞：最後一次執行之後又下單，收盤違規也沒告警。</aside></div></section><section class="page"><div class="stage dark center"><div class="hero">🔧</div><h1>打開引擎蓋</h1><p class="sub">拿案例 ④，看 TLA+ / TLC 實際怎麼裝進專案</p><aside>接下來是硬核段。程式碼都是專案裡的真實內容，節錄過。</aside></div></section><section class="page"><div class="stage "><p class="k">專案裡長這樣</p><h2>檔案就這幾個</h2><div class="two code"><pre>formal/
+├─ eod_regt/
+│  ├─ <b>EodRegT.tla</b>        <span class="c">規則書</span>
+│  ├─ <b>MC_nominal.cfg</b>     <span class="c">考卷：正常世界</span>
+│  └─ <b>MC_cancel_race.cfg</b> <span class="c">考卷：取消競態</span>
+├─ <b>run-tlc.sh</b>            <span class="c">下載 TLC、執行</span>
+├─ <b>expectations.tsv</b>      <span class="c">每張考卷的預期</span>
+└─ verify-all.sh         <span class="c">全部跑一遍</span>
+
+.github/workflows/formal-verify.yml
+                       <span class="c">手動按鈕</span></pre><div class="legend"><p>📜 一本規則書</p><p>📝 多張考卷</p><p>☕ 只需要 Java</p></div></div><aside>規格不是產品程式的一部分，不會被編進服務裡。它是旁邊的一份模型。TLC 就是一個 jar 檔。</aside></div></section><section class="page"><div class="stage "><p class="k">從 Java 翻成 TLA+</p><h2>先把程式切成「可以被插隊」的小步</h2><table><tr><th>真的 Java 程式</th><th>規格裡的一步</th></tr>
+<tr><td>看時間、讀掛單、取消</td><td><code>CronStart</code></td></tr>
+<tr><td>重讀掛單</td><td><code>CronReread</code></td></tr>
+<tr><td>讀持倉</td><td><code>CronReadPos</code></td></tr>
+<tr><td>算要買幾股、送單</td><td><code>CronPlace</code></td></tr></table><p class="big">✂️ 別人能插進來的地方，就切一刀</p><aside>這是最重要的手藝。EodFlattenJob.runRegT 拆成四步，因為每次呼叫券商 API 之間，世界都可能變。切太粗會漏掉 bug，切太細狀態爆炸。</aside></div></section><section class="page"><div class="stage "><p class="k">讀法</p><h2>一步 = 條件 + 改變 + 其他不變</h2><div class="two code"><pre>BrokerFill(i, k) ==       <span class="c">\* 券商成交 k 股</span>
+  <span class="c">\* ① 條件：什麼時候可以走</span>
+  /\ t < Closed
+  /\ Live(i)
+  /\ k \in 1..so[i].rem
+  <span class="c">\* ② 改變：帶 ' 的是下一刻</span>
+  /\ b' = IF so[i].kind = "coverB"
+          THEN b - k ELSE b
+  <span class="c">\* ③ 沒提到要改的，要明講不變</span>
+  /\ UNCHANGED &lt;&lt;t, mocPend, runs&gt;&gt;</pre><div class="legend"><p>🚦 條件</p><p>✏️ 改變</p><p>🧊 不變</p><p><small>節錄</small></p></div></div><aside>沒有 if-then 的執行順序，只是在描述「這一步之後的世界長怎樣」。b 是空單股數。忘了寫 UNCHANGED，TLC 會報錯。完整版還有 L、其他訂單種類。</aside></div></section><section class="page"><div class="stage "><p class="k">整本規則的心臟</p><h2>誰先走？不指定</h2><div class="two code"><pre>Next ==
+  \/ \E ... : StreamSubmit(i, kind, q)  <span class="c">模型下單</span>
+  \/ \E ... : BrokerFill(i, k)          <span class="c">券商成交</span>
+  \/ \E ... : BrokerRetire(i)           <span class="c">取消生效</span>
+  \/ \E s \in Slots :
+       CronStart(s)  \/ CronReread(s)
+    \/ CronReadPos(s) \/ CronPlace(s)   <span class="c">收盤程式</span>
+  \/ Tick                               <span class="c">時鐘走一分鐘</span>
+
+<span class="c">\* 絕不能發生：掛著的回補單 > 欠的股數</span>
+<span class="bad">NoFlip == mocPend # 0 => mocPend <= b</span></pre><div class="legend"><p><code>\E</code> 任選一個</p><p><code>#</code> 不等於</p><p><code>=></code> 如果…就</p></div></div><aside>Next 只是一串「或者」：任何時刻，任何一個條件成立的步都可以發生。所有交錯順序就是這樣免費得到的，你不用自己列情境。</aside></div></section><section class="page"><div class="stage "><p class="k">示範小模型（實跑；目前規格還沒有這兩步）</p><h2>佇列掉線，也只是多兩步</h2><div class="two code"><pre><span class="bad">Down == up  /\ up' = FALSE  /\ ...</span>
+<span class="bad">Back == ~up /\ up' = TRUE   /\ ...</span>
+
+Decide == ...   <span class="c">\* 模型下決定，放進佇列</span>
+Send   == up /\ ...  <span class="c">\* 通了才送得出去</span>
+Tick   == ...   <span class="c">\* 時鐘照走</span>
+
+Next   == Decide \/ Down \/ Back
+          \/ Tick \/ Send
+
+Fresh  == age &lt;= 3   <span class="c">\* 不可以送出太舊的決定</span></pre><div class="legend"><p>TLC 反例：</p><p>下決定<br>➜ 佇列掛掉<br>➜ 過了 4 格<br>➜ 恢復<br><b class="bad">➜ 送出舊單 💥</b></p></div></div><aside>為了投影寫的小模型，跟我們的正式規格分開。重點：你不用寫「掉線多久」，只寫掉線和恢復兩步，時間長短由 TLC 排。模型裡通的時候訊息會立刻送出，掉線時才會積著。</aside></div></section><section class="page"><div class="stage "><p class="k">建進去了沒？</p><h2>系統性問題清單</h2><div class="grid"><div class="card green"><div class="ic">🔌</div><b>程式崩潰重啟</b><small>✅ 有建</small></div><div class="card green"><div class="ic">📭</div><b>成交回報遺失</b><small>✅ 有建</small></div><div class="card green"><div class="ic">📞</div><b>券商通道逾時</b><small>✅ 有建</small></div><div class="card red"><div class="ic">📮</div><b>佇列暫時掉線</b><small>❌ 還沒建</small></div><div class="card red"><div class="ic">🗑️</div><b>下單指令遺失</b><small>❌ 還沒建</small></div><div class="card red"><div class="ic">🕰️</div><b>機器時鐘不準</b><small>❌ 還沒建</small></div></div><aside>有建的三項在下單路徑規格裡（crash、drop_result、gw_timeout；另外還有不帶存檔重新部署、帳戶同步失敗）。紅色是還沒建的，是下一步的候選。佇列掉線造成的積壓，效果和重啟後重播類似，決策年齡檢查應該擋得住，但這點沒有用正式規格驗過。</aside></div></section><section class="page"><div class="stage "><p class="k">開局那一刻：欠 2 股、持有 1 股</p><h2>誰找出所有選項？TLC</h2><div class="two code"><pre>StreamSubmit(i, kind, q) ==
+  <span class="c">\* 不帶 ' 的行 = 能不能走</span>
+  /\ so[i].st = "none"
+  /\ StreamAllowed
+  /\ kind = "sellA"  => q &lt;= L
+  /\ kind = "coverB" => q &lt;= Max(b, 0)
+  <span class="c">\* 帶 ' 的行 = 走完變怎樣</span>
+  /\ so' = ...
+
+Next == \/ \E i \in Streams,
+              kind \in Kinds,
+              q \in 1..MaxQ :
+             StreamSubmit(i, kind, q)
+        \/ ...</pre><div class="legend"><p>1 張單 × 4 種 × 2 量<br>= <b>8 個候選</b></p><p>賣 2 股？持有 1<br>❌ 剔除</p><p>剩 7 個下單<br>＋ 時鐘走一格<br>= <b>8 條路</b></p></div></div><aside>你只寫範圍（\E ... \in ...）和條件；TLC 把每個組合代進去，條件全部成立的就是一條可走的路。開局時沒有掛單，所以成交、取消都不能走；還沒到收盤窗口，所以收盤程式也不能走。實際輸出裡每個狀態最多 8 個後繼，和這裡數的一致。</aside></div></section><section class="page"><div class="stage "><p class="k">MC_cancel_race.cfg</p><h2>考卷：世界多大、考什麼</h2><div class="two code"><pre>SPECIFICATION Spec
+CONSTANTS
+    R  = 5      <span class="c">\* 收盤程式跑 5 次</span>
+    L0 = 1      <span class="c">\* 多單 1 股</span>
+    B0 = 2      <span class="c">\* 欠 2 股</span>
+    Eq = 1      <span class="c">\* 本金</span>
+    MaxQ = 2
+    NStream = 1 <span class="c">\* 最多一張模型的單</span>
+    CancelMayStick = FALSE
+    CronMaySkip    = FALSE
+    DupRun         = FALSE
+INVARIANTS
+    TypeOK
+    NoFlip</pre><div class="legend"><p>🔍 世界故意做很小</p><p>🎚️ 故障是開關</p><p><small>節錄</small></p></div></div><aside>同一本規則書，換考卷就是換世界。這張連「取消跨分鐘卡住」都沒開：光是取消還沒生效的那幾毫秒就夠出事。</aside></div></section><section class="page"><div class="stage "><p class="k">真實輸出（整理過）</p><h2>按下去，1 秒</h2><div class="two code"><pre>$ formal/run-tlc.sh formal/eod_regt \
+      MC_cancel_race.cfg
+
+<span class="bad">Error: Invariant NoFlip is violated.</span>
+1 開局           欠 b=2
+2 StreamSubmit   模型送回補單 1 股
+3 Tick           進入收盤窗口
+4 CronStart      取消中…
+5 CronReread     還活著（有告警）
+6 CronReadPos    讀到欠 2 股
+7 BrokerFill     舊單成交，欠 b=1
+<span class="bad">8 CronPlace      照送 MOC 2 股 💥</span>
+
+222 distinct states found</pre><div class="legend"><p>🎞️ 8 格漫畫</p><p>每一格 =<br>你寫的一步</p></div></div><aside>這就是前面案例四的來源。中文是我加的註解，原始輸出每一格會印出全部變數。第 5 步有 survivor，程式會 exit 1 告警，但單還是送出去了。</aside></div></section><section class="page"><div class="stage "><h2>你的專案怎麼開始？</h2><div class="flow tight"><div class="card "><div class="ic">🎭</div><b>列角色</b><small>誰會動</small></div><div class="ar">➜</div><div class="card "><div class="ic">✂️</div><b>切小步</b><small>哪裡能插隊</small></div><div class="ar">➜</div><div class="card "><div class="ic">🚫</div><b>寫禁忌</b><small>絕不能發生</small></div><div class="ar">➜</div><div class="card "><div class="ic">💣</div><b>加故障</b><small>一次一個</small></div><div class="ar">➜</div><div class="card green"><div class="ic">🔁</div><b>放進 CI</b><small>改程式就重跑</small></div></div><aside>建議從一個小流程開始。我們的 CI 只做手動觸發，因為大型考卷要跑幾小時。每張考卷在 expectations.tsv 登記預期是通過還是違反。</aside></div></section><section class="page"><div class="stage "><h2>電腦說有 bug，你敢信嗎？</h2><div class="flow wide"><div class="card "><div class="ic">🎞️</div><b>TLC 劇本</b><small>模型裡的</small></div><div class="ar">➜</div><div class="card "><div class="ic">🎭</div><b>照劇本演一次</b><small>跑真的 Java 程式</small></div><div class="ar">➜</div><div class="card green"><div class="ic">🔒</div><b>留成測試</b><small>以後不能再犯</small></div></div><aside>規格是人寫的，可能寫錯。所以反例要拿回真實程式重播：每一步的行為跟模型一致，才算數。修好後把停用的測試打開。</aside></div></section><section class="page"><div class="stage "><p class="k">沒有自動保證</p><h2>Java 翻成 TLA+，翻錯怎麼辦？</h2><div class="grid"><div class="card green"><div class="ic">📌</div><b>對照表</b><small>哪一步＝哪個方法</small></div><div class="card green"><div class="ic">🎭</div><b>反例重演</b><small>真的 Java 跑一次</small></div><div class="card green"><div class="ic">🚦</div><b>預期登記</b><small>結果變了就紅燈</small></div><div class="card red"><div class="ic">🕳️</div><b>只驗反例</b><small>「通過」的部分沒對過</small></div><div class="card red"><div class="ic">🕰️</div><b>不會自己發現</b><small>程式改了，規格過期</small></div><div class="card "><div class="ic">💡</div><b>下一步</b><small>CI 提醒規格要跟著看</small></div></div><aside>規格是人或 AI 手寫的。README 記了每份規格對照的程式碼和最後確認一致的 commit。CI 提醒是建議，目前還沒做。</aside></div></section><section class="page"><div class="stage "><h2>跑了多大？</h2><div class="nums"><div><b>25</b><p>組考卷<br>全部符合預期</p></div><div><b>1.74<i>億</i></b><p>最大一組<br>不同狀態</p></div><div><b>52<i>分</i></b><p>最久一組<br>（最快約 1 秒）</p></div></div><p class="big">25 組 = 13 組該過 ✅ ＋ 12 組該抓到 🚨</p><aside>「符合預期」不等於沒有 bug：已知還沒修的洞登記成「應該違反」。哪天它突然通過了，反而要查是修好了還是規格被改弱了。25 組中 24 組在 GitHub 上跑，最大那組因時間上限在本機補跑。337/338/339 的修正目前在修正分支，還沒併回主線。</aside></div></section><section class="page"><div class="stage "><p class="k">① 題目 ② 標準答案 ③ 改考卷</p><h2>一張考卷，完整長這樣</h2><div class="two code"><pre style="font-size:18px;line-height:1.32;padding:18px 26px"><span class="c">\* ① MC_cancel_race.cfg</span>
+SPECIFICATION Spec
+CONSTANTS
+    R = 5     L0 = 1    B0 = 2    Eq = 1
+    MaxQ = 2  NStream = 1
+    ModelTradesInWindow = FALSE
+    CancelMayStick      = FALSE
+    CronMaySkip         = FALSE
+    RunMaySpanTick      = FALSE
+    DupRun              = FALSE
+INVARIANTS
+    TypeOK
+    NoFlip
+
+<span class="c">\* ② expectations.tsv 的一列</span>
+eod_regt  MC_cancel_race.cfg  <span class="bad">violate</span></pre><div class="legend"><p><b>③ 結果</b></p><p>TLC：違反<br><code>NoFlip</code></p><p>結束碼 12<br>222 個狀態<br>8 步劇本</p><p class="bad">預期違反＝一致<br>🟢 CI 綠燈</p></div></div><aside>這就是一張考卷的全部。為了排版把常數擠在幾行，內容和專案裡的檔案一樣。登記 violate 是因為這個洞還沒修；修好之後要改成 pass。</aside></div></section><section class="page"><div class="stage "><p class="k">收盤減倉（案例 ④）</p><h2>同一本規則書，五張考卷</h2><table style="font-size:21px;line-height:1.2"><tr><th>考卷</th><th>世界</th><th>結果</th><th>狀態數</th></tr><tr><td><code>nominal</code></td><td>一切正常</td><td>✅ 通過</td><td>981</td></tr><tr><td><code>skip</code></td><td>排程沒跑</td><td>🚨 違反</td><td>32</td></tr><tr><td><code>cancel_race</code></td><td>取消太慢</td><td>🚨 違反</td><td>222</td></tr><tr><td><code>window_trade_flip</code></td><td>收盤前還在下單 → 翻倉</td><td>🚨 違反</td><td>2,178</td></tr><tr><td><code>window_trade_breach</code></td><td>收盤前還在下單 → 超標</td><td>🚨 違反</td><td>2,485</td></tr></table><p class="big">撞到違反就停，所以狀態數很小</p><style>table[style] td,table[style] th{padding:9px 22px}</style><aside>只換 cfg，規則書不動。通過的那張要走完全部 981 個狀態；違反的找到第一個反例就停。</aside></div></section><section class="page"><div class="stage "><h2>它抓不到什麼？</h2><div class="two"><div class="panel"><div class="ic xl">🗺️</div><h3>地圖沒畫的路</h3><p>沒寫進規則的故障<br><br><small>我們踩過：先建到<b>沒在用</b>的收盤模式</small></p></div><div class="panel"><div class="ic xl">🔭</div><h3>太大的世界</h3><p>狀態爆炸<br>只能縮小版：2 股、3 分鐘</p></div></div><aside>狀態爆炸：每多一股、多一分鐘，組合數倍增。有幾組 4 根 K 棒的版本跑 30 到 50 分鐘沒跑完（沒跑完不等於通過），改用 3 根。</aside></div></section><section class="page"><div class="stage "><h2>什麼時候值得用？</h2><div class="two"><div class="panel good"><div class="ic xl">✅</div><p>很多角色<br>順序會交錯<br>會重啟、會弄丟</p></div><div class="panel"><div class="ic xl">🙅</div><p>單純算公式<br>→ 一般測試就好</p></div></div><aside>試點經驗：規格寫出來本身就逼你把假設講清楚。第一個試點約 35 分鐘、機器費用 0。</aside></div></section><section class="page"><div class="stage dark"><h2>帶走三句話</h2><ol><li>📜 寫規則：開局、步驟、<b>絕不能發生</b></li><li>💣 把<b>災難</b>也寫成一步</li><li>🎭 劇本拿回<b>真程式</b>重演</li></ol><p class="q">討論：你手上哪個系統有「四個人各看各的錶」？</p><aside>收尾討論。可舉例：搶票、庫存扣減、金流回呼、排程重跑。</aside></div></section></main><div id="note"></div>
+<div id="bar"><button id="nb">講稿 N</button><button id="prev" aria-label="上一頁">←</button><span id="num"></span><button id="next" aria-label="下一頁">→</button></div>
+<script>const d=document.getElementById('deck'),p=[...d.querySelectorAll('.page')],n=document.getElementById('note'),c=document.getElementById('num');let i=0;
+function fit(){document.documentElement.style.setProperty('--s',Math.min(innerWidth/1280,innerHeight/720))}
+function sync(){i=Math.max(0,Math.min(p.length-1,Math.round(d.scrollLeft/d.clientWidth)));c.textContent=(i+1)+' / '+p.length;n.textContent=p[i].querySelector('aside').textContent}
+function go(k){const t=Math.max(0,Math.min(p.length-1,k));d.scrollTo({left:t*d.clientWidth})}
+function notes(){n.style.display=n.style.display==='block'?'none':'block'}
+addEventListener('resize',()=>{const k=i;fit();go(k)});d.addEventListener('scroll',sync);
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();go(i+1)}else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();go(i-1)}else if(e.key.toLowerCase()==='n')notes()});
+document.getElementById('prev').onclick=()=>go(i-1);document.getElementById('next').onclick=()=>go(i+1);document.getElementById('nb').onclick=notes;fit();sync();</script></body></html>
