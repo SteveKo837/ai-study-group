@@ -1,7 +1,7 @@
 # AI 讀書會｜從 Diffusion 到 MeanFlow
 
 **Author:** JasonLuo<br>
-**Date:** 2026-12-14（更新於 2026-12-19）<br>
+**Date:** 2026-12-20（更新於 2026-12-19）<br>
 **Domain:** [Generative Models](../)
 
 ## Overview
