@@ -5,6 +5,7 @@ notes, diagrams, papers, references, and examples.
 
 ## Topics
 
+- [AI Agents](./ai-agents/)
 - [AI Infrastructure](./ai-infrastructure/)
 - [Computer Vision](./computer-vision/)
 - [Decision Models](./decision-models/)
