@@ -9,6 +9,7 @@ notes, diagrams, papers, references, and examples.
 - [Computer Vision](./computer-vision/)
 - [Decision Models](./decision-models/)
 - [Formal Verification](./formal-verification/)
+- [Generative Models](./generative-models/)
 - [Reinforcement Learning](./reinforcement-learning/)
 
 ## Contributing
