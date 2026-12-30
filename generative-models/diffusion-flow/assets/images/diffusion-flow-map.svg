@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1056" height="1780" viewBox="0 0 1056 1780" role="img" aria-labelledby="title desc">
+<title id="title">Diffusion 與 Flow 的概念關係</title>
+<desc id="desc">共同目標是讓模型分布逼近資料分布。左側從 Maximum Likelihood 出發，右側從 Energy-Based Model 出發。DDPM 和 NCSN 可以用 Score-based SDE 統一描述。Probability Flow ODE 與 CNF 共用速度場觀點。Flow Matching 和 Rectified Flow 並列，分別連向 MeanFlow 和 Reflow。</desc>
+<defs>
+ <marker id="end" viewBox="0 0 12 12" markerWidth="5" markerHeight="5" refX="10" refY="6" orient="auto"><path fill="#66818b" d="M0 0 12 6 0 12Z"/></marker>
+ <rect id="box" width="474" height="88" rx="22"/>
+ <style>
+ text{font-family:Arial,"PingFang TC","Microsoft JhengHei",sans-serif;font-size:32px;font-weight:600;text-anchor:middle}
+ .section{font-size:27px;letter-spacing:3px;text-anchor:start}
+ .sub{font-size:27px;font-weight:400}
+ .blue{fill:#115487}.green{fill:#146052}
+ .blue use{fill:#e6f3ff;stroke:#c6deef;stroke-width:2}
+ .green use{fill:#e4f4ed;stroke:#bcdece;stroke-width:2}
+ .arrows{fill:none;stroke:#66818b;stroke-width:3;marker-end:url(#end)}
+ </style>
+</defs>
+<rect width="1056" height="1780" fill="white"/>
+<g class="blue">
+ <text class="section" x="36" y="55">01　DIFFUSION</text>
+ <rect x="263" y="82" width="530" height="100" rx="22" fill="#185981"/>
+ <text x="528" y="145" fill="white" style="font:italic 52px 'Times New Roman',serif">p<tspan dy="12" font-size="32">θ</tspan><tspan dy="-12">(x) ≈ p</tspan><tspan dy="12" font-size="32" font-style="normal">data</tspan><tspan dy="-12">(x)</tspan></text>
+ <path d="M528 182v29" stroke="#66818b" stroke-width="3"/>
+ <g class="arrows"><path d="M528 211H285Q273 211 273 223V241"/><path d="M528 211H771Q783 211 783 223V241"/></g>
+</g>
+<g transform="translate(0 160)">
+<g class="blue">
+ <g transform="translate(36 88)">
+  <use href="#box"/><use href="#box" x="510"/>
+  <text x="237" y="55">Maximum Likelihood</text><text x="747" y="55">Energy-Based Model</text>
+ </g>
+ <g transform="translate(36 222)">
+  <use href="#box"/><use href="#box" x="510"/>
+  <text x="237" y="55">Latent Variable</text><text x="747" y="55">Score Function</text>
+ </g>
+ <g transform="translate(36 356)">
+  <use href="#box"/><use href="#box" x="510"/>
+  <text x="237" y="54" style="font-size:29px">Variational Inference / ELBO</text><text x="747" y="55">Score Matching</text>
+ </g>
+ <g transform="translate(36 490)">
+  <use href="#box"/><use href="#box" x="510"/>
+  <text x="237" y="55">DDPM</text><text x="747" y="54" style="font-size:29px">Denoising Score Matching</text>
+ </g>
+ <g transform="translate(36 624)">
+  <use href="#box"/><use href="#box" x="510"/>
+  <text x="237" y="55">Noise Prediction</text><text x="747" y="55">NCSN</text>
+ </g>
+ <rect x="36" y="758" width="984" height="92" rx="22" fill="#185981"/>
+ <text x="528" y="816" fill="white">Score-based SDE Framework</text>
+ <g transform="translate(36 896)">
+  <use href="#box"/><use href="#box" x="510"/>
+  <text x="237" y="55">Reverse SDE</text><text x="747" y="55">Probability Flow ODE</text>
+ </g>
+</g>
+<g class="arrows">
+ <path d="M273 176v38"/><path d="M783 176v38"/><path d="M273 310v38"/><path d="M783 310v38"/>
+ <path d="M273 444v38"/><path d="M783 444v38"/><path d="M273 578v38"/><path d="M783 578v38"/>
+ <path d="M273 712v38"/><path d="M783 712v38"/><path d="M273 850v38"/><path d="M783 850v38"/>
+</g>
+<path d="M783 984v118" stroke="#468374" stroke-width="4" stroke-dasharray="9 8"/>
+<g class="green">
+ <text class="section" x="36" y="1055">02　FLOW</text>
+ <text class="sub" x="606" y="1055">共用 ODE 速度場觀點</text>
+ <rect x="36" y="1102" width="984" height="108" rx="22" fill="#166252"/>
+ <text x="528" y="1147" fill="white">Continuous Normalizing Flow (CNF)</text>
+ <text x="528" y="1186" class="sub" fill="white">用速度場描述分布如何隨時間改變</text>
+ <g transform="translate(36 1256)">
+  <use href="#box"/><use href="#box" x="510"/>
+  <text x="237" y="55">Flow Matching</text><text x="747" y="55">Rectified Flow</text>
+ </g>
+ <rect x="36" y="1390" width="474" height="128" rx="22" fill="#e4f4ed"/>
+ <rect x="546" y="1390" width="474" height="128" rx="22" fill="#e4f4ed"/>
+ <text x="273" y="1442">MeanFlow</text><text x="783" y="1442">Reflow</text>
+ <text class="sub" x="273" y="1487">學習一段時間的平均速度</text>
+ <text class="sub" x="783" y="1487">重新配對端點，讓路徑更直</text>
+</g>
+<g class="arrows"><path d="M273 1210v38"/><path d="M783 1210v38"/><path d="M273 1344v38"/><path d="M783 1344v38"/></g>
+<path class="arrows" d="M124 1570h60"/><path d="M592 1570h60" stroke="#468374" stroke-width="4" stroke-dasharray="9 8"/>
+<g fill="#425b61"><text x="342" y="1579" class="sub">推導或概念延伸</text><text x="790" y="1579" class="sub">共用數學觀點</text></g>
+</g>
+</svg>
