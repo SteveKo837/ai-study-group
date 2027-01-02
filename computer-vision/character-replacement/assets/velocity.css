@@ -1,0 +1,13 @@
+.velocity-lab{margin:1.2em 0;padding:clamp(10px,2vw,23px);text-align:center}
+.velocity-source{font-weight:650;margin-bottom:15px}
+#velocity-groups,#velocity-patch{display:grid;gap:6px}
+#velocity-groups{grid-template-columns:repeat(4,1fr)}
+#velocity-patch{grid-template-columns:repeat(2,1fr);max-width:480px;margin:auto}
+.velocity-down{margin:12px 0;color:var(--muted)}
+.velocity-lab button{font-weight:600;border:2px solid transparent;background:white;border-radius:5px;color:var(--vel);padding:8px 4px;min-width:0;line-height:1.6;font-size:clamp(13px,1.5vw,17px)}
+.velocity-lab button[aria-pressed=true]{border-color:var(--vel);background:color-mix(in srgb,var(--vel) 7%,white)}
+.velocity-lab button span{display:block;height:27px;background:repeating-linear-gradient(to right,var(--vel) 0 calc(6.25% - 1px),transparent calc(6.25% - 1px) 6.25%);margin:5px auto}
+#velocity-note{margin:14px 0 0}
+.velocity-eq{padding:18px 10px;background:#e5f1ed;text-align:center;font-variant-numeric:tabular-nums;margin:15px 0}
+.velocity-eq b{display:block;font-size:1.14em;color:#11584f}
+.velocity-eq small{display:block;margin-bottom:.45em}

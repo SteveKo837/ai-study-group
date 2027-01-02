@@ -1,0 +1,26 @@
+.alpha-lab{padding:0;overflow:hidden;font-variant-numeric:tabular-nums}
+#alpha-figure{padding:22px 26px 18px;background:#fff}
+#alpha-figure h3{font-size:clamp(17px,2.1vw,25px);margin:0 0 10px;letter-spacing:0}
+#alpha-plot svg{display:block;width:100%;font-family:inherit}
+.alpha-legend{display:flex;align-items:center;gap:10px 26px;font-size:1rem;flex-wrap:wrap}
+.alpha-legend span{display:flex;align-items:center;gap:7px;font-weight:600}
+.alpha-legend span::before{content:'';background:currentColor;width:21px;height:4px;border-radius:4px}
+#alpha-reading{background:#eaf5f0;padding:10px 12px;color:#174b43;text-align:center;font-size:1rem;font-weight:550}
+#alpha-reading b{white-space:nowrap}
+.alpha-ctrl{display:flex;align-items:center;gap:12px;margin:0 26px 10px;font-weight:550}
+.alpha-ctrl input{min-width:40px;flex:1}
+.alpha-ctrl output{min-width:3ch;text-align:center;color:var(--green)}
+#alpha-reset{border:none;background:none;color:var(--green);text-decoration:underline}
+.alpha-picks{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:6px 26px 12px}
+.alpha-picks button{padding-inline:2px}
+.alpha-lab .caption{margin:0 26px 17px}
+@media(max-width:680px){
+ #panel-sampling .lab.alpha-lab{padding-inline:0}
+ #alpha-figure{padding:14px 10px}
+ .alpha-legend{gap:4px 13px;font-size:.86rem}
+ .alpha-legend span{gap:3px}
+ .alpha-legend span::before{width:13px}
+ .alpha-picks,.alpha-ctrl,.alpha-lab .caption{margin-inline:10px}
+ .alpha-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ #alpha-reading{padding:9px 4px;font-size:.86rem}
+}
