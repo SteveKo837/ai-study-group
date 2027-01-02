@@ -1,0 +1,45 @@
+.attn-lab{padding:clamp(12px,2vw,24px);font-variant-numeric:tabular-nums}
+.attn-lab .controls:first-child{margin-top:0}
+.attn-lab input[type=range]{min-width:75px;flex:1}
+.attn-lab output{min-width:3em;font-weight:650;color:#9d431c}
+.attn-lab .att-key{color:var(--muted);font-size:.87rem;margin:12px 0}
+.attn-lab p:last-child{margin-bottom:0}
+.att-mask{display:grid;grid-template-columns:4em repeat(calc(2 * var(--n)),1fr);text-align:center;gap:2px;align-items:stretch;line-height:1.55;font-size:.89rem}
+.att-mask b{align-self:center}
+.att-mask b:not(:first-child){grid-column:span var(--n)}
+.att-mask i{opacity:.52;border-radius:2px;min-height:13px}
+.att-mask .off{background:#e6edeb}
+.att-mask i.att-g{background:#087467}
+.att-mask i.att-m{background:#3263a1}
+.att-mask .focus{opacity:1;box-shadow:inset 0 2px #de7c28,inset 0 -2px #de7c28;color:#a03d0a;font-weight:650}
+.att-t{background:#f1ebf9;color:#654088}
+.att-m{background:#e1ecfc;color:#224d80}
+.att-g{background:#d8f1e8;color:#0b5b4d}
+.att-step{padding:17px 0;border-top:1px solid var(--line)}
+.att-step:last-child{padding-bottom:0}
+.att-step strong{display:block;margin-bottom:12px}
+.att-step p{margin:10px 0}
+.att-cell,.att-total,.att-single{padding:11px 4px;text-align:center;border-radius:5px;line-height:1.75}
+.att-cell:not(.att-g,.att-m,.att-t),.att-total{background:#edf2f1}
+.att-cell small{display:block;font-size:.87rem}
+.att-total{font-weight:620;margin:7px 0}
+.att-calc,.att-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:9px;align-items:center;text-align:center}
+.att-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+.att-calc i{font-style:normal;color:var(--green);font-weight:650}
+.att-single{border:2px solid var(--green);padding:9px}
+.att-single>div{display:flex;gap:5px;margin-bottom:6px}
+.att-single b{flex:2;padding:8px 0}
+.att-single b+b{flex:1}
+@media(max-width:720px){
+ .att-mask{font-size:.68rem;gap:1px;grid-template-columns:3em repeat(calc(2 * var(--n)),1fr)}
+ .att-mask small{font-size:clamp(7px,1.9vw,11px);letter-spacing:-.7px}
+ .att-mask b:first-child{font-size:9px}
+ .att-mask i{min-width:0}
+ .att-calc,.att-pair{grid-template-columns:1fr;gap:4px}
+ .att-cell{padding:7px 4px}
+ .att-single>div{font-size:.83rem}
+ .att-single b{flex:1}
+ .attn-lab .controls button{padding:6px 9px;font-size:.84rem}
+}
+
+.att-mask i.blank.focus{box-shadow:none}

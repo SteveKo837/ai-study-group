@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>舞蹈影片換角｜AI 讀書會</title>
+<link rel="stylesheet" href="./assets/katex/katex.min.css">
+<link rel="stylesheet" href="./assets/study.css">
+<link rel="stylesheet" href="./assets/report.css">
+<link rel="stylesheet" href="./assets/features.css">
+<script defer src="./assets/katex/katex.min.js"></script>
+<script defer src="./assets/report.js"></script>
+<script defer src="./assets/dimensions.js"></script>
+<link rel="stylesheet" href="./assets/player.css">
+<script defer src="./assets/animation.js"></script>
+<link rel="stylesheet" href="./assets/conditioning.css">
+<script defer src="./assets/conditioning.js"></script>
+<link rel="stylesheet" href="./assets/attention.css">
+<script defer src="./assets/attention.js"></script>
+<link rel="stylesheet" href="./assets/velocity.css">
+<link rel="stylesheet" href="./assets/six.css">
+<link rel="stylesheet" href="./assets/shift.css">
+<link rel="stylesheet" href="./assets/rope.css">
+<link rel="stylesheet" href="./assets/continuation.css">
+<script defer src="./assets/continuation.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳至報告內容</a>
+<header class="masthead">
+<a class="brand" href="#demo"><span class="brand-mark" aria-hidden="true">∿</span><span>AI READING GROUP<span class="brand-sub">影像生成模型讀書會</span></span></a>
+<div class="edition">Computer Vision <span class="edition-sep">/</span> Steve</div>
+</header>
+<div class="tabbar-wrap"><nav class="tabbar" role="tablist" aria-label="報告主題"></nav><div class="reading-progress"><span id="progress"></span></div></div>
+<main id="main" tabindex="-1">
+<noscript>請啟用 JavaScript 以操作分頁、公式和實驗。</noscript>
+<article data-id="demo" data-name="成果展示">
+<div class="hero">
+<div>
+<span class="eyebrow">Wan-Animate-2　 /　 Character replacement</span>
+<h1>舞蹈影片換角</h1>
+<p class="hero-lead">只給一張角色立繪，怎麼讓她跳出原舞的每一拍，連腳下的舞台也留在原位？</p>
+<p class="intro">先看兩段同步影片。留意手腕轉向、靴子落地的位置，以及切鏡前後的身形。</p>
+<div class="links"><a class="primary" href="#pipeline">看換角流程 →</a><a href="#rope">操作 3D RoPE</a><a href="#sampling/lab">逐步採樣</a></div>
+</div>
+<div class="viewer">
+<div class="controls cases" aria-label="選擇舞段"><button data-clip="kiara" aria-pressed="true">Kiara</button><button data-clip="mori" aria-pressed="false">Mori</button><span id="duration"></span></div>
+<div class="film"><video id="movie" preload="auto" muted playsinline poster="./assets/kiara.jpg" src="./assets/kiara.mp4" aria-label="左方原舞，右方換角成片"></video><button id="play" aria-label="同步播放原舞和換角影片">▶　同步播放</button><span>原舞</span><span>換角成片</span></div>
+<div class="controls scrub"><button id="back" aria-label="上一幀">−1 幀</button><button id="forward" aria-label="下一幀">+1 幀</button><output id="frame"></output><button id="moment">看第 293 幀</button></div>
+</div></div>
+<section data-id="compare" data-nav="看同一拍" data-label="01　/　Two performances">
+<h2>Kiara 用一張底圖，Mori 要逐鏡補景</h2>
+<p>Kiara 的鏡頭一直對著同一座舞台。選 Kiara 並跳到第 293 幀，觀察玻璃上的倒影。替換舞者時，連原舞者留在地面的影子都要移除。</p>
+<p>Mori 有七個鏡頭。選 Mori 並跳到第 517 幀，看藍色碎石前的黑色束腰。這裡曾經透出背景，<a href="#results/mask">修正前後的對照</a>能看出問題出在哪一層。</p>
+<div class="links"><button class="btn" data-seek="kiara">Kiara · 第 293 幀</button><button class="btn" data-seek="mori">Mori · 第 517 幀</button></div>
+<p class="caption">兩段對照均取自本次實驗，左右畫面共用時間軸。網頁版以 24 fps 無聲播放，幀號從 0 開始。</p>
+</section>
+<section data-id="question" data-nav="從畫面到模型" data-label="02　/　Motion transfer">
+<h2>兩張臉差了五列，模型去哪裡讀表情？</h2>
+<p>立繪決定長相，原舞提供動作。兩人身高或站位不同時，直接複製同一位置的特徵，可能只會讀到臉上方的天空。</p>
+<p>Wan-Animate-2 允許生成中的臉查詢原舞同一時格的整張畫面。<a href="#attention/mask">Sparse-Ref</a> 決定哪些位置可讀，<a href="#rope/grid">3D RoPE</a> 讓相對位置影響比對分數。接著，<a href="#sampling/lab">六次速度預測</a>把整段影片從雜訊還原出來。</p>
+</section>
+</article>
+
+<article data-id="pipeline" data-name="換角流程">
+<header><span class="eyebrow">Production pipeline</span><h1>人物和舞台分開做</h1><p>先沿用原片的切鏡與時間軸。人物跟著動作生成，背景跟著鏡頭移動，兩條路最後在同一幀合成。</p></header>
+<section data-id="model" data-nav="模型怎麼選" data-label="01　/　Controlled comparison">
+<h2>同一拍轉身，衣裝和背景要分開看</h2>
+<figure data-img="models.jpg" data-alt="原舞、LTX 和 Wan 的轉身比較">由左至右為原舞、LTX 2.5 CQ、Wan-Animate-2。三張圖對齊同一拍，兩個模型使用同一張角色立繪。</figure>
+<p>在這段轉身裡，Wan 保住了衣裝輪廓，原片火場卻變成灰底，靴尖也碰到畫框。我們用 Wan 生成人物，再回原片重建舞台。Kiara 和 Mori 共 36 個生成段都採用這個模型。</p>
+</section>
+<section data-id="layers" data-nav="兩種遮罩" data-label="02　/　Kiara">
+<h2>先移除舊舞者，再取出新角色</h2>
+<figure data-img="plate.jpg" data-alt="Kiara 第 293 幀的舞台重建">原舞第 293 幀、移除範圍、補好的玻璃舞台。移除範圍要涵蓋髮束、彩帶、陰影和倒影。</figure>
+<p>逐幀補景曾在空舞台留下人影。改用一張乾淨底圖，逐幀對齊欄杆與地板格線，再縮放、平移底圖，就能跟上這個連續鏡頭。</p>
+<figure data-img="layers.jpg" data-alt="生成原片、前景遮罩、追蹤舞台與成片">左起為 Wan 原片、角色遮罩、追蹤後的舞台與合成結果。這張遮罩只負責保留新角色。</figure>
+<div class="math">\[I_{\rm out}=\alpha I_{\rm actor}+(1-\alpha)I_{\rm stage}\]</div>
+<p>白色區域的 \(\alpha=1\)，保留人物。黑色露出舞台，灰色讓髮絲邊緣逐漸透明。這和送進 DiT 的四通道條件遮罩用途不同。</p>
+</section>
+<section data-id="windows" data-nav="續接與切鏡" data-label="03　/　Continuity">
+<h2>同一鏡接尾幀，換鏡就重新起步</h2>
+<figure data-img="cuts.jpg" data-alt="Mori 的三個鏡頭">Mori 的第 96、517、691 幀。每次切鏡都重新用 ProPainter 補洞，洞外保留原片當幀的光影。</figure>
+<p>每鏡固定人物比例和站位，避免手腳伸展時整個身體忽大忽小。Mori 第一窗保留第 0–39 幀，第二窗接收生成的第 39 幀及原舞第 39–79 幀，解碼後略過續接幀。第 80 幀換鏡，清空續接幀，重設讀取起點。</p>
+<p>Kiara 每窗要交付 45 幀，重疊後要補到 49 幀。<a href="#continue/anchor">看兩支如何接收第 44 幀 →</a></p>
+</section>
+</article>
+
+<article data-id="flow" data-name="接續 Jason">
+<header><span class="eyebrow">Stable Diffusion　/　Flow Matching</span><h1>從一張圖到一段舞</h1><p>沿用 Jason 上次的時間方向。這次要多回答一個問題，如何讓另一段影片控制每一拍的動作？</p></header>
+<section data-id="map" data-nav="上次講到哪裡" data-label="01　/　Reading guide">
+<h2>從 Jason 的三段教材接過來</h2>
+<table><thead><tr><th>Jason 的教材 ↗</th><th>上次的重點</th><th>這次多了什麼</th></tr></thead><tbody>
+<tr><td><a data-ref="stable/latent">為什麼是 latent</a></td><td>VAE 壓縮圖片的高與寬。</td><td>3D VAE 把 45 幀也壓成 12 個時格。</td></tr>
+<tr><td><a data-ref="stable/sd3">從 SDXL 走到 SD3</a></td><td>MM-DiT 讓文字和影像各用自己的參數，透過 Joint Attention 雙向交換資訊。</td><td>Wan 的生成支與動作支共用影片投影。生成支可以讀原舞，原舞不讀回生成支。</td></tr>
+<tr><td><a data-ref="flow/paths">從雜訊到資料</a></td><td>把資料和雜訊用直線連起來，學習速度。</td><td>資料換成目標影片的 latent，條件加入原舞、立繪與提示詞。</td></tr>
+</tbody></table>
+<p>主幹架構與訓練目標是兩個選擇。MM-DiT 描述資訊如何交換，Flow Matching 描述訓練時要預測什麼。</p>
+</section>
+<section data-id="paths" data-nav="三條路徑的交點" data-label="02　/　Conditional flow matching">
+<h2>同一個時間、同一個位置，速度卻有三種？</h2>
+<p>先只看影片 latent 裡的一個數。沿用 Jason 的記號，左端 \(t=0\) 是乾淨特徵 \(x\)，右端 \(t=1\) 是抽到的雜訊 \(\varepsilon\)。把兩端連成直線，<strong>連線上的高度 \(z_t\) 是加噪後的特徵值，斜率 \(b\) 就是這對樣本的速度。</strong></p>
+<div class="math">\[z_t=(1-t)x+t\varepsilon,\qquad b=\frac{\mathrm d z_t}{\mathrm d t}=\varepsilon-x\]</div>
+<div class="lab paths-lab">
+<div class="path-layout">
+<svg id="paths-chart" viewBox="0 0 480 330" role="img" aria-labelledby="paths-title paths-desc">
+<title id="paths-title">三條加噪路徑在時間 0.5、特徵值 1 交會</title>
+<desc id="paths-desc">路徑 A 從 3 走到負 1，速度負 4。B 從 2 走到 0，速度負 2。C 從 4 走到負 2，速度負 6。</desc>
+<g id="path-lines"></g>
+<g id="path-markers"></g>
+</svg>
+<div class="path-values">
+<h3>同時觀察三組樣本</h3>
+<table aria-label="三組樣本的端點、當前位置和速度">
+<thead><tr><th>路徑</th><th>\(x\)</th><th>\(\varepsilon\)</th><th>\(z_t\)</th><th>\(b\)</th></tr></thead>
+<tbody id="path-data"></tbody></table>
+<p id="path-note" aria-live="polite"></p>
+</div>
+</div>
+<div class="controls"><label for="mix">時間 \(t\)</label><input id="mix" type="range" min="0" max="100" value="50"><output id="mixout" for="mix"></output><button id="crossing">回到交點</button></div>
+</div>
+<p>以 A 為例，走到一半時，\(z_{0.5}=0.5\times3+0.5\times(-1)=1\)，速度是 \(-1-3=-4\)。B 的線最平，速度是 −2。C 的線最陡，速度是 −6。拖動時間滑桿，三個點會分開，每條線的斜率卻不變。</p>
+<p>圖中從左往右看加噪，生成時採樣時間由 1 降到 0，實際軌跡由模型與採樣器決定。換成 Wan 論文的時間方向時，\(t=1-t_{\rm Wan}\)，速度符號也要一起換。</p>
+</section>
+<section data-id="average" data-nav="為什麼取平均" data-label="03　/　Conditional expectation">
+<h2>在交點，模型該預測哪個速度？</h2>
+<p>回到交點。假設模型看到的全部資訊都相同，包括 \(t=0.5\)、\(z_t=1\) 和條件 \(c\)。它看不到樣本來自哪條線，對相同的輸入只能給出一個預測值 \(v\)。</p>
+<p>假設在這個交點，三組樣本出現的機率各是三分之一。訓練時每筆資料仍用自己的 \(b\) 當答案。試著改變 \(v\)，看看哪個預測能讓三筆的<strong>平均平方誤差（MSE）</strong>最小。</p>
+<div class="lab mse-lab">
+<div class="controls"><label for="prediction">預測速度 \(v\)</label><input type="range" id="prediction" min="-7" max="-1" step="0.5" value="-4"><output id="predicted" for="prediction"></output></div>
+<div id="squared-errors"></div>
+<div id="mean-error" aria-live="polite"></div>
+<div class="controls"><button data-v="-2">試試 −2</button><button data-v="-6">試試 −6</button><button data-v="-4">回到平均值 −4</button></div>
+</div>
+<p>猜 −2 可以完全答對 B，卻會把 C 猜錯 4，光這一筆的平方誤差就有 16。猜 −4 時，三筆的平方誤差是 0、4、4，平均只有 \(8/3\)。把算式整理一下，就能看出為什麼其他預測都更差。</p>
+<div class="math">\[\begin{aligned}\mathrm{MSE}(v)&=\frac{(v+4)^2+(v+2)^2+(v+6)^2}{3}\\[4pt]&=(v+4)^2+\frac{8}{3}\end{aligned}\]</div>
+<p>平方項最小是 0，發生在 \(v=-4\)。這恰好是三個速度的平均值，也剛好等於 A 的斜率。即使樣本來自 B 或 C，模型在交點仍會給出同一個最佳預測。</p>
+<div class="math">\[v^*=\frac{-4-2-6}{3}=-4\]</div>
+<p>若三條路徑的機率不同，就依機率加權。這就是 <a data-ref="flow/objective">Jason 提到的條件期望</a>。這裡平均的是<strong>同一時刻、同一狀態和條件下的可能速度</strong>。<a data-ref="mean/average">MeanFlow</a> 則沿著一條軌跡，對一段時間取平均。</p>
+</section>
+<section data-id="loss" data-nav="模型如何學習" data-label="04　/　Learning signal">
+<h2>訓練時才有乾淨的目標影片</h2>
+<p>作者以原舞作為動作條件，用編輯首幀或生成新角色的方式取得立繪，再用前代 Wan-Animate 合成同動作的新角色影片。篩掉模糊、抖動和外觀不一致的片段後，這段影片才是目標 \(x\) 的來源。</p>
+<p>換回完整的影片 latent，條件 \(c\) 包含原舞、立繪與提示詞。模型用每一組影片和雜訊配對的速度 \(b\) 當作訓練標籤。</p>
+<div class="math">\[\mathcal L_{\rm CFM}=\mathbb E_{x,\varepsilon,t,c}\!\left[\left\|v_\theta(z_t,t,c)-b\right\|_2^2\right]\]</div>
+<p>在平方誤差下，模型學習逼近條件平均 \(v^*(z_t,t,c)=\mathbb E[b\mid z_t,t,c]\)。這個速度描述整段 latent 怎麼改變。舞者跳到哪一拍則由影片時格 \(f\) 表示。</p>
+<p>Wan-Animate-2 論文 §3.2 描述了凍結核心 Transformer、更新兩支共用的 Q、K、V 投影。上式說明訓練訊號，完整的 Base 訓練配方仍未公開。</p>
+<p><a href="#dit/adaln">公式裡的 t 怎麼進入每一層？接著看 AdaLN 與 Q、K、V 的計算 →</a></p>
+</section>
+</article>
+
+<article data-id="dit" data-name="Video DiT">
+<header><span class="eyebrow">Wan-Animate-2　/　Feature maps</span><h1>從兩支影片追到一個速度張量</h1>
+<p>生成支每一步都要更新新角色。動作支讀取乾淨的原舞，把每層的 K、V 交給生成支。跟著 Kiara 的首窗和續窗，逐層看兩支如何交換資訊。</p>
+<div class="links"><a class="primary" href="#dit/motion">▶ 播放架構動畫</a><a href="#dit/adaln">t 如何進入模型 ↓</a><a href="#dit/heads">40 頭投影圖 ↓</a><a href="#dit/block">逐層看 40 個 block ↓</a><a href="#dit/head">速度預測頭與解碼 ↓</a><a href="#continue">第 44 幀怎麼續接 →</a></div></header>
+<section data-id="motion" data-nav="播放架構動畫" data-label="Animation　/　Wan-Animate-2" id="feature-film">
+<h2>跟著一個時格走完雙分支 DiT</h2>
+<div id="map-player">
+<div class="controls feature-controls"><div data-selector></div><a href="#dit/shapes">查這一窗的尺寸 ↓</a></div>
+<div id="fm-screen">
+<canvas id="fm-canvas" tabindex="0" role="button" width="1600" height="900" aria-label="播放或暫停架構動畫。按左右方向鍵切換步驟。">請參閱下方雙分支逐層尺寸表。</canvas>
+<p id="fm-status">載入論文架構與實驗畫面…</p>
+<div class="filmbar">
+<div class="seekline"><input type="range" id="fm-scrub" min="0" max="144" step="0.01" value="0" aria-label="動畫進度"><output id="fm-time" for="fm-scrub"></output></div>
+<div class="controls">
+<button type="button" id="fm-play" disabled>▶ 播放</button>
+<button type="button" id="fm-prev" aria-label="上一步">←</button>
+<select id="fm-pick" aria-label="跳到運算步驟"></select>
+<button type="button" id="fm-next" aria-label="下一步">→</button>
+<label><input id="fm-stop" type="checkbox"> 每段暫停</label>
+<select id="fm-speed" aria-label="播放速度"><option value=".5">0.5×</option><option value=".75">0.75×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+<button type="button" id="fm-full">放大</button>
+</div></div></div>
+<p id="fm-alt" aria-live="polite"></p>
+<div class="controls"><button id="fm-ta">09　跨時間讀取</button><button id="fm-cross">13　文字與影像</button><button id="fm-range">14　Softmax 範圍</button><button id="fm-velocity">18　速度預測頭</button><button id="fm-sample">20　六步採樣</button><a href="#attention/mask">逐步看矩陣尺寸 →</a></div>
+</div>
+<p class="caption">左圖沿用 Wan-Animate-2 論文 Figure 1，橘框標示相關模組。切片、FFN、速度預測頭與採樣依 ComfyUI 實作補畫。色塊示意維度變化，數字取自兩個窗口的設定與形狀推算。影片畫面取自 Kiara 實驗。</p>
+</section>
+<section data-id="shapes" data-nav="兩支的尺寸總覽" data-label="01　/　Shape trace">
+<h2>生成支為何多一個時格？</h2>
+<p>原舞有幾個時格，生成支就有同樣多的影片時格，前面再放一格立繪。切換窗口時，本頁所有尺寸表會一起更新。以下按工作流和程式推算形狀，批次大小為 1。</p>
+<div data-selector></div>
+<div data-shapes="summary"></div>
+<p>五維張量依序為 <strong>批次 × 通道 × 時間 × 高 × 寬</strong>。展平後改讀成 <strong>批次 × token 數 × 特徵維度</strong>。分頭後，最後一維再拆成 <strong>40 個頭 × 每頭 128 維</strong>。下文用 \(N_g\) 和 \(N_r\) 表示兩支的 token 數。</p>
+<figure class="architecture" data-img="architecture.png" data-alt="Wan-Animate-2 雙分支架構">Wan-Animate-2 論文 Figure 1。兩支的特徵在每個 block 內互相對齊，最後只有生成支通過速度預測頭。</figure>
+</section>
+<section data-id="vae" data-nav="3D VAE 編碼" data-label="02　/　Encoder">
+<h2>先縮小空間，再壓縮時間</h2>
+<p>Kiara 原舞高 1,024、寬 576。生成支另行編碼一張立繪，以及一段用來標示已知影像的條件影片。首窗的條件影片全是灰底，續窗把第一幀換成上一窗的生成尾幀。訓練時才有乾淨目標影片 \(x\)，推論時從雜訊開始。</p>
+<div data-selector></div>
+<p>以下依 <a href="https://github.com/Wan-Video/Wan2.1/blob/main/wan/modules/vae.py#L545-L558">Wan 2.1 VAE 的標準設定</a>，列出各層沿時間拼回整窗後的尺寸。編碼器每組有兩個殘差塊，先把通道調到該組寬度，再做下採樣。立繪走同一個編碼器，時間軸始終只有 1 格。</p>
+<div data-shapes="encoder"></div>
+<p>每次空間下採樣都用步幅 2，三次之後，高從 1,024 依序變成 512、256、128，寬從 576 依序變成 288、144、72。兩次時間下採樣都保留首幀，只把後面的長度減半。令 \(L\) 為送進 VAE 的幀數，補齊到 \(4n+1\) 後，影片時格數為</p>
+<div class="math">\[T=1+\frac{L-1}{4}\]</div>
+<p data-shapes="encode-count"></p>
+<p>立繪另得 <b>1 × 16 × 1 × 128 × 72</b>。編碼器最後將 32 通道等分成平均參數和對數變異數，這個實作只取前 16 通道的平均參數。把立繪沿時間軸接到條件影片前面後，生成支的條件時格數變成 \(T+1\)。</p>
+</section>
+<section data-id="patch" data-nav="36 通道與切片" data-label="03　/　Patch embedding">
+<h2>先沿通道疊成 36，再把每塊投影成 5,120 維</h2>
+<div data-selector></div>
+<p>生成支將當步的 \(z_t\)、四通道遮罩和影像條件沿通道串起來。動作支共用這個輸入層，所以在兩個 16 通道的位置都填入原舞 latent，中間的遮罩全為 1。</p>
+<div data-shapes="inputs"></div>
+<p data-shapes="known"></p>
+<p>節點先以 0 標記已知位置。模型算 \(1-\mathrm{mask}\) 再複製成 4 通道，因此表裡的 1 表示有影像條件。遮罩只告訴模型哪裡有條件，連立繪位置的 \(z_t\) 也從雜訊開始。</p>
+<h3>每個時格怎麼變成 2,304 個 token？</h3>
+<p>固定一個時格，兩支的特徵圖都是 \(C\times H\times W=36\times128\times72\)。每個位置沿著深度方向有 36 個通道，所以取出 \(2\times2\) 個位置，就讀到 \(4\times36=144\) 個數。</p>
+<p>3D 卷積的核與步幅都是 \(1\times2\times2\)。模型設定了 5,120 個濾波器，每個濾波器從這 144 個數算出一個值，合起來就是一個 5,120 維的 token。時間格數不變，高和寬各減半。輸出網格的寬度也剛好是 36，來自 \(72\div2\)。</p>
+<div class="math">\[\begin{aligned}P&=(128/2)(72/2)=2{,}304\\N_g&=(T+1)P\\N_r&=TP\end{aligned}\]</div>
+<div data-shapes="patches"></div>
+<p>展平時把時間、列、欄合成序列，保留通道作為 token 特徵。兩個位置若內容相同，卷積可以給出一樣的向量。稍後 <a href="#rope/grid">RoPE</a> 才會把座標帶進 Q、K 的比對。</p>
+</section>
+<section data-id="conditions" data-nav="時間、文字和立繪" data-label="04　/　Conditioning">
+<h2>同一個 block 還會收到三種條件</h2>
+<p>時間決定這一步的特徵要如何調整。文字和影像提供可供查詢的內容。這些投影先在 block 外完成，再供 40 層使用。</p>
+<div data-selector></div>
+<div data-shapes="conditions"></div>
+<p>生成支把當步的雜訊比例換成內部刻度 \(1000t\)。動作支的原舞保持乾淨。論文用 \(t=0\) 描述乾淨條件，這版 ComfyUI 在時間嵌入前直接填入固定刻度 <code>1</code>，相當於千分之一的刻度，並沒有把原舞換成純雜訊。</p>
+<p><a href="#dit/adaln">接下來拆開時間投影</a>，看每層如何取得六組調節向量。這個 6 代表注意力和 FFN 各用三組，與採樣次數無關。</p>
+<p>文字經過兩層線性投影，中間使用 GELU。CLIP Vision 取倒數第二層特徵，經正規化和兩層投影後也得到 5,120 維。雖然兩者合成 769 個位置傳入，交叉注意力仍會拆成兩路。</p>
+</section>
+<section data-id="adaln" data-nav="t 如何變成縮放與平移" data-label="04A　/　Adaptive LayerNorm">
+<h2>同樣的特徵，換一個 t 會怎樣？</h2>
+<p>在 <a href="#flow/loss">Flow Matching</a> 裡，我們要預測 \(v_\theta(z_t,t,c)\)。假設乾淨值固定為 \(x=0\)，那麼 \(z_t=t\varepsilon\)，速度 \(b=\varepsilon\)。同樣看到 \(z_t=1\)，在 \(t=1\) 時速度是 1，在 \(t=0.5\) 時卻是 2。只看當前的值，模型無法分辨這兩種情況。</p>
+<p>Wan 用 <strong>AdaLN</strong> 把雜訊比例 \(t\) 傳給每一層。Flow Matching 也可以用其他方式傳入時間條件。這裡的時間跟著<a href="#sampling/schedule">採樣步驟</a>變化。影片中先後出現的畫面則用時格 \(f\) 區分，稍後交給 <a href="#rope/grid">RoPE</a>。</p>
+<h3>一個時間數字怎麼變出六組向量？</h3>
+<div class="lab cond-lab" id="time-path">
+<div class="controls"><strong>生成支</strong><button data-tau="1">t = 1</button><button data-tau="0.5">t = 0.5</button></div>
+<div class="cond-chain">
+<div><small>內部刻度</small><b id="tau-value"></b><span>τ = 1,000 × t</span></div>
+<div><small>正弦與餘弦</small><b>256 維</b><span>128 組頻率</span></div>
+<div><small>時間嵌入 MLP</small><b>5,120 維</b><span>Linear → SiLU → Linear</span></div>
+<div><small>時間投影</small><b>30,720 維</b><span>SiLU → Linear</span></div>
+</div>
+<div class="cond-center">↓　分成 6 組，每組 5,120 維，再加上本層學到的參數</div>
+<div class="cond-fork">
+<div><b>影片注意力</b><span>平移 a　縮放 s　閘門 g</span></div>
+<div><b>前饋網路 FFN</b><span>平移 a₂　縮放 s₂　閘門 g₂</span></div>
+</div>
+<p id="tau-signal" aria-live="polite"></p>
+</div>
+<p>每對正弦與餘弦用不同頻率表示同一個刻度。時間嵌入的兩個線性層依序做 \(256\to5{,}120\) 和 \(5{,}120\to5{,}120\)。投影後的六組向量送往所有 block。每層再加上自己學到的 \(6\times5{,}120\) 個參數，所以同一個 \(t\) 到了不同層也能有不同效果。</p>
+<p>令 \(P(t)\) 表示時間投影排成的六列，\(M_\ell\) 表示第 \(\ell\) 層的參數。兩者逐項相加後，取前兩列就得到這層注意力用的平移與縮放。</p>
+<div class="math">\[\begin{aligned}A_\ell(t)&=P(t)+M_\ell\\a_\ell(t)&=A_\ell(t)_{1,:}\\s_\ell(t)&=A_\ell(t)_{2,:}\end{aligned}\]</div>
+<h3>縮放與平移改變數值，維度保持不變</h3>
+<p>取當層輸入 \(H\)，先沿每個 token 的 5,120 維做 LayerNorm。用注意力那一組 \(s(t)\) 逐項縮放，再加上 \(a(t)\)，就得到投影前的特徵 \(U\)。閘門 \(g(t)\) 留到注意力算完，決定有多少結果加回原輸入。</p>
+<div class="math">\[U=(1+s(t))\odot\mathrm{LN}(H)+a(t)\]</div>
+<div class="lab cond-lab" id="feature-example">
+<strong>固定同一個 token，觀察其中一個數值</strong>
+<p>令 LayerNorm 後的這一項固定為 2。下方的縮放與平移是教學假設，實際值由訓練好的權重算出。</p>
+<div class="controls"><button data-tau="1">t = 1</button><button data-tau="0.5">t = 0.5</button></div>
+<div id="feature-calc" aria-live="polite"></div>
+<div class="cond-meter"><span>調節前</span><div><i></i></div><b>2</b></div>
+<div class="cond-meter"><span>調節後</span><div><i id="feature-bar"></i></div><b id="feature-result"></b></div>
+</div>
+<p>當 \(s=0\) 時，倍率 \(1+s=1\)。若 \(a\) 也等於 0，該項就保留 LayerNorm 後的值。同一個樣本、分支及層內，所有 token 共用這一對 5,120 維向量，每個特徵位置都有自己的倍率與偏移。</p>
+<div class="math">\[\begin{aligned}H,\ U &: B\times N\times 5{,}120\\s(t),\ a(t)&: B\times 1\times 5{,}120\end{aligned}\]</div>
+<p>中間的 1 讓同一組調節量可以沿著 \(N\) 個 token 廣播。這次每批只有一段影片，所以最前面的批次大小 \(B=1\)。動作支讀取已知的原舞，這版實作始終用固定內部刻度 1。</p>
+</section>
+<section data-id="heads" data-nav="每個頭如何讀取 5,120 維" data-label="04B　/　Multi-head projections">
+<h2>每個頭怎麼從 5,120 維算出 128 維？</h2>
+<p>看調節後的單一 token \(u\)。每個頭都讀取完整的 \(u\)，用自己的權重算出 128 個數。Q 用來查詢、K 用來比對、V 提供要讀回的內容。三條路各有 40 組權重。</p>
+<div class="lab cond-lab" id="proj-demo">
+<div class="controls" aria-label="選擇投影"><button data-projection="Q">Q 查詢</button><button data-projection="K">K 比對</button><button data-projection="V">V 內容</button></div>
+<div class="proj-source">完整輸入 u　·　5,120 維</div>
+<svg viewBox="0 0 600 43" preserveAspectRatio="none" aria-hidden="true" class="proj-links"><path d="M300 0V16H100V39M300 16V39M300 16H500V39"/><path d="M94 33l6 6 6-6m188 0 6 6 6-6m188 0 6 6 6-6"/></svg>
+<div id="proj-fan"></div>
+<div class="cond-center">↓　40 頭 × 128 維 = 5,120 維</div>
+<div id="proj-strip" aria-hidden="true"></div>
+<div class="controls"><label for="proj-index">追蹤第幾頭</label><input type="range" id="proj-index" min="1" max="40" value="2"><output for="proj-index" id="proj-number"></output></div>
+<p id="proj-explain" aria-live="polite"></p>
+</div>
+<h3>為什麼程式裡只看到三個 Linear？</h3>
+<p>以 Q 為例，將單一 token 寫成列向量。第 \(i\) 頭有一個 \(5{,}120\times128\) 的權重矩陣。把 40 個矩陣橫向拼在一起，就能一次算完所有頭。以下省略偏置，撇號表示正規化前的投影結果。</p>
+<div class="math">\[\begin{aligned}q'_i&=uW_Q^{(i)}\\W_Q&=[W_Q^{(1)}\;\cdots\;W_Q^{(40)}]\\uW_Q&=[q'_1\;\cdots\;q'_{40}]\end{aligned}\]</div>
+<p>Wan 分別用一個 Linear 計算 Q、一個計算 K、一個計算 V。每個 Linear 都是 \(5{,}120\to5{,}120\)。<strong>投影負責算出新特徵，分頭只把算好的輸出排成 40 組。</strong></p>
+<div class="proj-order">
+<div><b>Q、K 各自投影</b><span>整個 5,120 維做 RMSNorm</span><span>40 頭 × 128 維</span><span>逐頭套用 RoPE</span></div>
+<div><b>V 投影</b><span>40 頭 × 128 維</span><span>由注意力權重加總</span></div>
+</div>
+<p>這版 Wan 選用 40 頭，且每條投影的總寬度是 5,120，所以每頭有 \(5{,}120/40=128\) 維。其他架構可以選用不同的總投影寬度，最後再映回殘差需要的尺寸。這裡的 40 個頭在同一層平行運作，接下來的 40 個 block 則是依序堆疊。</p>
+<p class="caption">對照實作　<a data-code="comfy/ldm/wan/model.py#L520-L524">時間嵌入與投影</a> · <a data-code="comfy/ldm/wan/model_animate2.py#L79-L110">每層調節</a> · <a data-code="comfy/ldm/wan/model.py#L55-L60">三組權重</a> · <a data-code="comfy/ldm/wan/model_animate2.py#L25-L29">分頭與旋轉</a></p>
+</section>
+<section data-id="block" data-nav="逐層看 40 個 block" data-label="05　/　DiT blocks 01–40">
+<h2>第 1 到第 40 層，哪些尺寸會變？</h2>
+<p>40 個 block 都保留各自的序列長度和 5,120 維輸出。每層的權重不同，同一層的兩支共用影片 Q、K、V 投影。切換層號可追蹤上游輸入、當層的原舞 K、V，以及下一層會收到什麼。</p>
+<div data-selector></div>
+<div class="lab layer-lab">
+<div class="controls"><label for="layer">Block</label><input id="layer" type="range" min="1" max="40" value="1"><output for="layer" id="layer-label"></output><button data-layer="1">首層</button><button data-layer="40">末層</button></div>
+<div id="layer-readout" aria-live="polite"></div></div>
+<h3>①　先調整特徵，再得到 Q、K、V</h3>
+<p>沿用<a href="#dit/adaln">時間調節</a>與<a href="#dit/heads">40 頭投影圖</a>。兩支分別將當層特徵 \(H\) 轉成 \(U\)，再把每個 token 的完整 5,120 維交給 Q、K、V 各自的 40 組投影。</p>
+<div class="math">\[U=(1+s(t))\odot\mathrm{LN}(H)+a(t)\]</div>
+<p>表格依序列出批次大小、token 數和特徵寬度。分頭後，最後一軸拆成頭數與每頭維度。Q、K 先各自對 5,120 維做 RMSNorm，再逐頭將 128 維分給時間 44、列 42、欄 42，套用 RoPE。V 投影後直接分頭。</p>
+<div data-shapes="qkv"></div>
+<h3>②　原舞先讀自己，生成支按時格讀原舞</h3>
+<p><a href="#attention/mask">切換時格，看整窗生成支與原舞如何一起分配權重 →</a></p>
+<p>每頭先算出注意力權重 \(A=\operatorname{softmax}(QK^\top/\sqrt{128})\)，再乘 V。下面列出的是數學上的分數矩陣，最佳化注意力核心可以分塊計算，無須一次存下整張矩陣。</p>
+<p>先只看一個頭。若有 \(m\) 個查詢和 \(n\) 個候選，內積沿 128 維做加總，得到每個查詢對每個候選的分數。權重乘 V 時，再沿候選數 \(n\) 加總。這就是為什麼讀了更多原舞位置，輸出的 token 數仍取決於查詢數。</p>
+<div class="math">\[\begin{aligned}QK^\top &: (m\times128)(128\times n)\\ &\to m\times n\\[3pt]AV &: (m\times n)(n\times128)\\ &\to m\times128\end{aligned}\]</div>
+<p>這裡的 \(A\) 是縮放分數經 softmax 得到的權重。以生成支的一個影片時格為例，\(m=2{,}304\)。原舞分支則以整段原舞作為查詢和候選。</p>
+<div data-shapes="video"></div>
+<p data-shapes="scores"></p>
+<p>動作支第 \(j\) 個時格從 0 起算，供生成支第 \(j+1\) 格讀取。動作支把<strong>這一層輸入</strong>投影出的 K、V 交給同層生成支。生成支按時格取用，影片位置查詢整個生成序列及同時格原舞，立繪只查生成序列。詳見<a href="#attention/mask">首窗可見範圍</a>。</p>
+<p>各頭算完後合併，經輸出投影 \(W_O\) 和閘門 \(g\) 加回原輸入。這樣每個查詢位置只留下一個更新後的向量。</p>
+<div class="math">\[H_1=H+g\odot(\mathrm{ConcatHeads}(O)W_O)\]</div>
+<h3>③　用更新後的特徵再查文字和影像</h3>
+<p>將 \(H_1\) 正規化後投影為新的 Q。文字與影像各有自己的 K、V 投影，分開算注意力。兩路的輸出位置數都等於 Q 的位置數，因此可以逐項相加，再經輸出投影和殘差連接得到 \(H_2\)。</p>
+<p><a href="#attention/modalities">逐步看文字與影像的矩陣乘法</a></p>
+<div data-shapes="cross"></div>
+<h3>④　每個 token 獨立通過 FFN</h3>
+<p>先對 \(H_2\) 做第二組時間調節得到 \(U_2\)。第一個線性層把每個位置擴到 13,824 維，經 GELU 後，第二層投影回 5,120 維，最後乘閘門 \(g_2\) 加回 \(H_2\)。以下公式省略線性層偏置。</p>
+<div class="math">\[\begin{aligned}F&=\mathrm{GELU}(U_2W_1)W_2\\H_{\rm out}&=H_2+g_2\odot F\end{aligned}\]</div>
+<div data-shapes="ffn"></div>
+<p>第 1–39 層將兩支的輸出各自傳給下一層。第 40 層的原舞 K、V 仍供生成支取用，動作支到此結束。下一步只把生成支送入速度預測頭。</p>
+</section>
+<section data-id="head" data-nav="速度預測頭與 VAE 解碼" data-label="06　/　Velocity prediction and decoding">
+<h2>速度預測頭如何讓每個位置得到 16 維速度？</h2>
+<div data-selector></div>
+<p>回到 <a href="#dit/patch">2 × 2 切片</a>。輸入有 36 個通道，其中 16 個是正在更新的狀態 \(z_t\)，其餘是 4 個遮罩通道與 16 個影像條件通道。模型只需要預測狀態的速度，所以<strong>一個位置有 16 個速度分量</strong>。</p>
+<h3>①　一個 token 預測一整塊的速度</h3>
+<p>生成支通過第 40 層後，<a data-code="comfy/ldm/wan/model.py#L380-L398">速度預測頭</a>對每個 token 做 LayerNorm 與時間調節，再用線性層將 5,120 維投影到 \(1\times2\times2\times16=64\) 維。這裡的 1 表示 patch 只跨一個時格。</p>
+<div class="lab velocity-lab">
+<div class="velocity-source">一個 token　<span style="display:inline-block">5,120 維 → 64 個速度分量</span></div>
+<div id="velocity-groups" aria-label="選取一組速度分量"></div>
+<div class="velocity-down">↓　依空間位置放回同一時格</div>
+<div id="velocity-patch" aria-label="2 乘 2 的 latent 位置"></div>
+<p id="velocity-note" aria-live="polite"></p>
+</div>
+<h3>②　把整窗的 token 排回影片網格</h3>
+<p><a data-code="comfy/ldm/wan/model.py#L742-L749">Unpatchify</a> 先按時格、列、欄排列 token。接著把每個 patch 的 2 列併入高度、2 欄併入寬度，將 16 個通道放到最前面。這個步驟只改排列方式，沒有新增或丟掉任何分量。</p>
+<div class="velocity-eq" data-shapes="velocity"></div>
+<p>現在 \(v_i\) 與 \(z_{t_i}\) 尺寸相同，才能逐項算出 \(d_i=z_{t_i}-t_i v_i\)。每次預測都保留立繪格。第六步完成後才從乾淨估計 \(d_6\) 移除立繪格，送進 VAE 解碼。</p>
+<div data-shapes="head"></div>
+<h3>移除立繪後，影片要怎麼還原？</h3>
+<p>六步結束後，<code>TrimVideoLatent</code> 先裁掉最前面一格。解碼器的每組包含三個殘差塊。前兩次上採樣將首幀以外的時間長度加倍，三次都會放大空間，最後把 96 通道轉為 RGB。</p>
+<div data-shapes="decoder"></div>
+<p data-shapes="decode-count"></p>
+</section>
+<section data-id="cache" data-nav="六步與動作快取" data-label="07　/　Pose branch cache">
+<h2>下一步從第 1 層重算，哪些結果還能用？</h2>
+<p>每個採樣步都要經過 40 個生成 block。原舞、動作提示和動作支的時間刻度固定，因此可以把每層的動作支輸入量化成 INT8，存到 CPU。下表以同一窗、快取一直命中為例。</p>
+<div data-selector></div>
+<div data-shapes="cache"></div>
+<p>每窗生成支共做 \(6\times40=240\) 次 block 運算。動作支第一次完整跑 40 層，後五次分別取出 40 層輸入，總共重建 200 組 K、V。若換窗、更改原舞或快取失效，就要重新計算相應的特徵。</p>
+<div class="links"><a href="#sampling/lab">逐步看速度怎麼更新 latent →</a><a href="#continue">下一窗接收什麼 →</a></div>
+</section>
+</article>
+
+<article data-id="attention" data-name="Joint Attention">
+<header><span class="eyebrow">Joint attention　/　Sparse-Ref</span><h1>生成中的手，能讀到哪一拍？</h1><p>Jason 用 MM-DiT 說明兩種資訊如何互相交換。Wan-Animate-2 把讀取方向和可見範圍都限制得更精確。</p><div class="links"><a href="#attention/projection">一次 softmax</a><a href="#attention/modalities">兩次 softmax</a></div></header>
+<section data-id="mask" data-nav="跨時間看哪些位置" data-label="01　/　Time-aware attention">
+<h2>第 3 格能看見第 4 格嗎？</h2>
+<p>能。取生成支第 3 個影片時格的查詢 \(G_3\)，它會和<strong>同一窗內全部生成位置</strong>比對，包含立繪、前後時格和當下時格。跨到動作支時，只接上對齊的原舞 \(M_3\)。這裡的時間是影片時格 \(f\)，整次計算都在同一個採樣時間 \(t\) 內完成。</p>
+<div class="lab attn-lab">
+<div data-selector></div>
+<div class="controls" id="queries"><button data-q="video">生成影片 Q</button><button data-q="image">立繪 Q</button><button data-q="ref">原舞 Q</button></div>
+<div class="controls"><label for="att-slot">查詢時格</label><input id="att-slot" type="range" min="1" max="12" value="3"><output for="att-slot" id="att-name"></output></div>
+<div id="visibility"></div>
+<p class="att-key">橘框標出這次的查詢列。綠色和藍色分別表示可讀的生成支與原舞，灰色表示無法直接讀取。每一小格代表 2,304 個查詢對 2,304 個候選的比對。</p>
+<p id="att-caption" aria-live="polite"></p>
+</div>
+<p>動作支內部也會跨時格做 self-attention。因此深層的 \(M_3\) 可能已經包含前後動作的資訊。立繪佔生成支第 0 格，圖中的 \(M_3\) 在原舞張量裡的索引是 2。RoPE 讓兩支使用對齊的時間座標，<strong>實際限制候選範圍的是程式對 K、V 的切片</strong>。</p>
+<p>以首窗的影片查詢為例，若讀取整段原舞，共有 57,600 個候選。只接一格原舞後剩下 32,256 個，減少 44%。這個比例只算候選數，無法直接換算成整體加速幅度。</p>
+</section>
+<section data-id="projection" data-nav="一次 softmax 的矩陣尺寸" data-label="02　/　Time-aware attention">
+<h2>先接上同時格的 K、V，再一起分配權重</h2>
+<p>兩支用同一組權重投影<a href="#dit/adaln">調節後的特徵</a>。先追蹤一個頭，Q、K 已完成 RMSNorm 與 RoPE。以下省略批次軸，矩陣尺寸都按「列數 × 欄數」標示。每個時格的 \(64\times36=2{,}304\) 個位置一起查詢，每個位置各有 128 維。</p>
+<div class="math">\[K=\begin{bmatrix}K_{\rm gen}\\ K_{\rm motion,\mathit f}\end{bmatrix},\qquad V=\begin{bmatrix}V_{\rm gen}\\ V_{\rm motion,\mathit f}\end{bmatrix}\]</div>
+<div class="lab attn-lab">
+<div data-selector></div>
+<div class="controls"><label for="att-gen-slot">生成影片時格</label><input id="att-gen-slot" type="range" min="1" max="12" value="3"><output id="att-gen-f" for="att-gen-slot"></output></div>
+<div id="ta-trace"></div>
+</div>
+<p>每個影片查詢都把整窗生成支與同時格原舞的分數放在一起做 softmax。生成支和原舞的權重合在一起是 1。對其他影片時格重複計算時，整段生成支的 K、V 保留，只替換接在後面的原舞時格。立繪查詢單獨處理，省去原舞那一段。</p>
+<p>動作支的完整計算與生成支的更新分開進行。動作支只讀原舞，並把這一層輸入所投影的 K、V 提供給生成支。<a data-code="comfy/ldm/wan/model_animate2.py#L40-L71">對照逐格取用 K、V 的程式碼</a>。</p>
+</section>
+<section data-id="modalities" data-nav="兩次 softmax 的矩陣尺寸" data-label="03　/　Cross-attention">
+<h2>一個影片查詢會對哪些位置做 softmax？</h2>
+<div class="lab attn-lab">
+<div data-selector></div>
+<canvas id="scope-figure" role="img" width="2040" height="1220" style="display:block;width:100%;height:auto;border-radius:8px"></canvas>
+<div class="controls"><button id="scope-replay">▶ 重播掃描</button><span>每個外框各做一次 softmax，框內權重合計為 1。</span></div>
+<p class="caption">上方每格代表一個時格的 2,304 個位置。下方色塊示意文字與影像各自的範圍，實際位置數見標籤。</p>
+</div>
+<h3>文字有 512 個位置，立繪有 257 個，怎麼相加？</h3>
+<p>影片注意力更新完得到 \(H_1\)。先做 LayerNorm，再用 cross-attention 自己的權重投影出<strong>新的影片 Q</strong>。這一份 Q 同時查文字和影像，兩路各有自己的 K、V。影像條件來自 CLIP Vision，和前一張圖的立繪時格走不同路徑。</p>
+<div class="lab attn-lab">
+<div data-selector></div>
+<div class="controls"><button data-xbranch="gen">生成支</button><button data-xbranch="motion">動作支</button></div>
+<div id="cross-trace"></div>
+</div>
+<p>兩路都以同一批影片位置為查詢，所以每路都替每個影片位置帶回一個向量。乘上 V 後，512 和 257 這兩個候選數就沿著矩陣內側的軸加總掉了。<strong>相加的是兩路讀回的特徵</strong>，原本的分數矩陣寬度仍然不同。</p>
+<div class="math">\[\begin{aligned}O_{\rm text}&=\operatorname{softmax}\!\left(\frac{QK_{\rm text}^{\top}}{\sqrt{128}}\right)V_{\rm text}\\[3pt]O_{\rm img}&=\operatorname{softmax}\!\left(\frac{QK_{\rm img}^{\top}}{\sqrt{128}}\right)V_{\rm img}\end{aligned}\]</div>
+<p>上式各看一個頭。合併每路的 40 個頭後，兩路逐項相加，再做輸出投影並加回 \(H_1\)。這版 ComfyUI 會先把 257 個影像位置與 512 個文字位置一起傳入，<a data-code="comfy/ldm/wan/model.py#L142-L168">進入 cross-attention 後拆開計算</a>。每次正規化都只涵蓋自己那一路。</p>
+</section>
+<section data-id="cross" data-nav="手套與手勢" data-label="04　/　Conditions">
+<h2>手勢跟著原舞，黑色手套跟著立繪</h2>
+<p><a data-ref="stable/conditioning">Jason 的文字條件範例</a>用影像 Q 查文字 K、V。這裡每支都有自己的文字和影像條件。<a href="#dit/conditions">對照兩支的條件投影尺寸。</a></p>
+<table><thead><tr><th>查詢分支</th><th>文字條件</th><th>影像條件</th></tr></thead><tbody>
+<tr><td>生成支</td><td>main 描述外觀，例如 full black gloves。</td><td>角色立繪</td></tr>
+<tr><td>動作支</td><td>movement 描述節奏、手勢和遮擋。</td><td>原舞首幀</td></tr></tbody></table>
+<details class="prompts"><summary>展開 Kiara 首窗實際使用的兩段提示詞</summary><h3>main</h3><p lang="en">The same original Japanese anime woman from the character reference, with warm brown eyes, long black hair in one high ponytail, straight bangs, and the small red floral hair ornament. She wears the exact fitted black futuristic streetwear from the character reference: a high-neck sleeveless cropped black top with chest buckle and narrow waist opening, detached oversized black shoulder sleeves with circular openings and long hanging ribbon straps, fitted high-waisted black pants with belt and dark utility panels, a small red chain accent, sleek black ankle boots with one red ankle ring, and full black gloves. Each glove fully covers five coherent naturally sized fingers. Preserve the reference face, eye shape, hairstyle, clothing colors, body proportions, and identity. Render only the referenced black-haired character against a smooth uniform neutral gray background. Keep the full dancer and all extremities inside the padded driving composition, with visible room around the ponytail, sleeve ribbons, spread hands, knees, and both boots.</p><h3>movement</h3><p lang="en">Preserve the driving clip&#x27;s exact choreography, rhythm, body orientation, head turns, wrist motion, hand gestures, footwork, camera framing, and timing. Keep the face expressive and stable. Keep each black-gloved hand connected to its own forearm, with five distinct fully covered finger shapes when visible, natural fists when closed, and correct front-to-back occlusion near the face or torso. Keep the black high ponytail attached to the head and moving continuously. Follow the body size and position in the 77 percent padded driving video.</p></details>
+<p>以手套為例，SentencePiece 把這三個英文單字切成 <code>▁full | ▁black | ▁ | glove | s</code>。在首窗的提示詞中，這五個 token 的 ID 依序為 2988、5719、273、181062、281。UMT5-XXL 將整段提示編成 512 × 4,096，含補齊位置。文字投影轉為 512 × 5,120，每個頭再產生 512 組 128 維的 K、V。</p>
+<p>更新後的 Q 分別查詢 512 個文字位置和 257 個影像位置。這兩路各自算 softmax，再把輸出加起來。手部是解說案例，這裡沒有量測特定詞的權重。</p>
+<p>首窗的文字與影像 K、V 進入每一層前，分別有 512 和 257 個位置。生成支的查詢數是 29,952，動作支是 27,648。<a href="#dit/block">查看從 Q、K、V 到 FFN 的每層計算。</a></p>
+</section>
+</article>
+
+<article data-id="rope" data-name="3D RoPE">
+<header><span class="eyebrow">Wan-Animate-2　/　Time-Align RoPE</span>
+<h1>時間對齊，空間分開編號</h1>
+<p>若生成支和動作支的「時格、列、欄」都標成 \((1,18,17)\)，光看座標就分不出這一格來自哪一支。Wan-Animate-2 讓同一拍共用時間編號，再用空間偏移區分兩支。</p>
+</header>
+<section data-id="grid" data-nav="1　兩支怎麼編號" data-label="01　/　時格、列、欄">
+<h2>同一個位置，為什麼原舞的欄號加 36？</h2>
+<p>這段影片寬 576 像素。VAE 把寬度縮成 72 格，每個 patch 再跨 2 格，所以一排有 <strong>36 欄</strong>。兩張網格左右並排編號，生成支用 0–35，原舞接著用 36–71。</p>
+<div class="lab rp-map">
+<div class="controls"><button data-shift="0">兩支都從 0 開始</button><button data-shift="36">原舞加 36（實際設定）</button></div>
+<div id="rp-grid-pair"></div>
+<div class="caption" style="text-align:center">圖中只畫第 12–24 列，圓圈標出第 18 列的同一欄。</div>
+<div class="rp-slider"><label for="rp-col">畫面中的欄號</label><input type="range" id="rp-col" min="0" max="35" value="17"><output id="rp-col-n" for="rp-col"></output><button id="rp-home">重設</button></div>
+<div id="rp-read" aria-live="polite"></div>
+</div>
+<p><strong>時間對齊。</strong>生成支把時格 0 留給立繪，兩支影片都從時格 1 開始。這裡的 \(f\) 表示影片裡的先後順序，和採樣時的雜訊比例 \(t\) 是兩件事。</p>
+<p><strong>空間分開。</strong>原舞每一欄都加上相同的 36，畫面和特徵都留在原位。原舞內部相鄰兩欄仍差 1，跨支比較同一欄時則差 36。</p>
+<p class="caption"><a href="https://arxiv.org/html/2608.06009v1#S3.SS3">論文 §3.3</a> 用 \(H_t\times W_t\) 描述空間索引的偏移量。上圖依照<a data-code="comfy/ldm/wan/model_animate2.py#L267-L282">本次 ComfyUI 的程式碼</a>，在欄座標加上一排的 patch 數。這裡的 36 只適用於這段影片的網格寬度。</p>
+</section>
+<section data-id="rotation" data-nav="2　座標如何影響分數" data-label="02　/　旋轉位置編碼">
+<h2>座標決定轉角，Q 和 K 共同決定分數</h2>
+<p>每個注意力頭裡，Q 和 K 各有 128 維。RoPE 在各自的向量裡把相鄰兩個數配成一對，依照時格、列、欄分別旋轉。V 保持原樣。</p>
+<div class="rp-dims" aria-label="每頭 128 維共 64 對，時間 22 對，列和欄各 21 對"><span>時間 f<b>44 維 · 22 對</b></span><span>列 y<b>42 維 · 21 對</b></span><span>欄 x<b>42 維 · 21 對</b></span></div>
+<p>旋轉後再算內積，分數就能反映兩格的相對位置。<strong>兩支的座標不重疊，分數仍可能相同。</strong> 哪些原舞時格能參與比對，則由 <a href="#attention/mask">Sparse-Ref Attention</a> 限制。</p>
+<details class="rp-proof"><summary>查看每一對的旋轉頻率與內積公式</summary>
+<p>每一軸從 \(j=0\) 開始編號，\(d\) 是該軸的維度，\(p\) 是該軸的座標。第 \(j\) 對分量的旋轉頻率和轉角為</p>
+<div class="math">\[\omega_j=10000^{-2j/d},\qquad \theta_j=p\,\omega_j\]</div>
+<p>從 Q 和 K 各取出第 \(j\) 對分量，分別記為 \(q,k\)。用 \(R\) 表示平面旋轉，內積可寫成</p>
+<div class="math">\[\begin{aligned}\tilde q&=R(p_q\omega_j)q\\\tilde k&=R(p_k\omega_j)k\\\tilde q^\top\tilde k&=q^\top R((p_k-p_q)\omega_j)k\end{aligned}\]</div>
+<p>回到上圖的實際設定，從生成支查原舞同一格時，時間差和列差都是 0，欄軸的相對轉角則是 \(36\omega_j\)。完整分數會加總 64 對的內積，再除以 \(\sqrt{128}\)。</p>
+<p class="caption"><a href="https://arxiv.org/pdf/2104.09864#page=4">RoFormer §3.2</a>　·　<a data-code="comfy/ldm/wan/model.py#L536">各軸維度</a>　·　<a data-code="comfy/ldm/flux/math.py#L21-L40">旋轉頻率</a>　·　<a data-code="comfy/ldm/wan/model_animate2.py#L25-L30">Q、K 和 V</a></p>
+</details>
+</section>
+</article>
+
+<article data-id="sampling" data-name="六步採樣">
+<header><span class="eyebrow">LCM sampler　/　Simple schedule</span><h1>第一步已經估出乾淨影片，為什麼還要再算五次？</h1>
+<p>模型在時間 \(t_i\) 預測速度 \(v_i\)，用它估計乾淨影片 \(d_i\)。排程決定下一個時間 \(t_{i+1}\)，LCM 則決定怎麼把 \(d_i\) 變成下一步的輸入。</p>
+<div class="links"><a href="#sampling/velocity">第一步估到了什麼？</a><a href="#sampling/schedule">0.9617 怎麼算？</a><a href="#sampling/shift">α 如何改變採樣點？</a><a href="#sampling/lab">逐步看六次預測</a></div></header>
+<section data-id="velocity" data-nav="1　估計終點與實際更新" data-label="01　/　Denoised estimate">
+<h2>在 t = 1，雜訊減掉速度就能還原原圖嗎？</h2>
+<p>如果知道這一對樣本的真實速度 \(b\)，就能還原。沿用 <a href="#flow/paths">Jason 的記號</a>，\(t=0\) 對應乾淨 latent \(x\)，\(t=1\) 對應雜訊 \(\varepsilon\)。</p>
+<div class="math">\[\begin{aligned}b&=\varepsilon-x\\z_t&=(1-t)x+t\varepsilon=x+tb\\x&=z_t-tb\end{aligned}\]</div>
+<p>但推論時只有當前狀態、時間和條件。以第 1 步為例，固定條件 \(c\) 和同一個雜訊值 1。假設三個乾淨值等機率出現，同一個輸入就對應三個不同的速度標籤。</p>
+<div class="lab fm-example">
+<div class="fm-origin">相同輸入　\(t_1=1,\ z_{t_1}=1\)</div>
+<svg viewBox="0 0 600 42" preserveAspectRatio="none" aria-hidden="true"><path d="M300 0V15H100V40M300 15V40M300 15H500V40"/></svg>
+<div class="fm-choices"><div>\(x=3\)<b>\(b=1-3=-2\)</b></div><div>\(x=5\)<b>\(b=1-5=-4\)</b></div><div>\(x=10\)<b>\(b=1-10=-9\)</b></div></div>
+<div class="fm-mean">平均速度　\(v_1=(-2-4-9)/3=-5\)</div>
+<div class="fm-estimate">乾淨估計　\(d_1=1-1\times(-5)=6\)</div>
+</div>
+<p>6 是三個乾淨值的平均，三筆樣本裡卻沒有 6。這是<a href="#flow/average">標準 Flow Matching 在平方誤差下的例子</a>。實際工作流另有蒸餾 LoRA，圖中的數字只用來說明為何一次估計未必還原某筆原始資料。</p>
+<h3>第一步真的沿速度走了整整一步嗎？</h3>
+<p>用 \(i\) 表示第幾次預測，\(t_i\) 表示當步的雜訊比例。\(z_{t_i}\) 就是前面圖中的 \(z_t\) 取在這個時間點。第 \(i\) 步對乾淨 \(x\) 的估計記為 \(d_i=\hat{x}_i\)。</p>
+<div class="math">\[\begin{aligned}v_i&=v_\theta(z_{t_i},t_i,c)\\d_i&=z_{t_i}-t_i v_i\end{aligned}\]</div>
+<p>第一步確實用 \(d_1=z_{t_1}-v_1\) 估到終點。接下來，這次的 LCM 用<strong>下一步的時間</strong>把估計與新抽的高斯雜訊 \(\varepsilon_i\) 混合。初始雜訊記為 \(\varepsilon\)，第 1 步結束才抽 \(\varepsilon_1\)。</p>
+<div class="math">\[z_{t_{i+1}}=(1-t_{i+1})d_i+t_{i+1}\varepsilon_i\]</div>
+<div class="lab mix-demo">
+<strong>第一步估計 → 第二步輸入</strong>
+<div class="mix-bar" id="first-mix" aria-hidden="true"><i></i><i></i></div>
+<div class="mix-labels"><span>乾淨估計 \(d_1\)　<b id="weight-d"></b></span><span>新雜訊 \(\varepsilon_1\)　<b id="weight-e"></b></span></div>
+<div id="mix-formula"></div>
+</div>
+<p>這兩個百分比是線性混合係數。新抽的雜訊也會改變位置，因此 3.83% 不能用來表示 latent 實際移動了多遠。前五步都重新加噪，第六步直接留下 \(d_6\)。</p>
+<p>換成最基本的 Euler 更新，第一步會沿速度走 \(t_2-t_1\approx-0.0383\)，得到 \(z_{t_2}\approx z_{t_1}-0.0383v_1\)，這一步不另抽雜訊。以下六步演算採用 LCM。</p>
+<p>這次選六步是工作流設定。<a href="#results/ab">六步與十步的比較</a>只在 448 × 768 做過，沒有證據能判斷高解析度的最佳步數。這裡估計的是當下速度，Jason 的 <a data-ref="mean/average">MeanFlow</a> 則討論一段時間的平均速度。</p>
+</section>
+<section data-id="schedule" data-nav="2　從 1 到 0.9617" data-label="02　/　Simple scheduler">
+<h2>第二步的 0.9617 從哪裡來？</h2>
+<p>Kiara 的首窗與續窗都用 Simple 排程、6 步、denoise = 1、shift = 5。這裡 ComfyUI 排程的 \(\sigma_i\) 就是課程的 \(t_i\)。先找出 1,000 個刻度裡要取哪一格，再看那一格對應的時間。</p>
+<h3>①　Simple 從第 1,000 格往回取</h3>
+<p>每步間距是 \(1000/6\)。第 \(i\) 步從起點往回數 \(\lfloor(i-1)\,1000/6\rfloor\) 格。先乘以 \(i-1\)，再向下取整，原始刻度 \(k_i\) 除以 1,000 得到 \(r_i\)。</p>
+<div class="math">\[\begin{aligned}k_2&=1000-\lfloor1000/6\rfloor\\&=1000-166=834\\r_2&=834/1000=0.834\end{aligned}\]</div>
+<h3>②　Flow Shift 把原始比例換成採樣時間</h3>
+<p>用 \(\alpha\) 表示 shift，與 <a href="#dit/adaln">AdaLN 的縮放向量 \(s(t)\)</a> 分開。第一次 \(r_1=1\)，換算後仍為 1。第二次代入 \(\alpha=5\) 與 \(r_2=0.834\)。</p>
+<div class="math">\[\begin{aligned}t_i&=\frac{\alpha r_i}{1+(\alpha-1)r_i}\\[5pt]t_2&=\frac{5\times0.834}{1+4\times0.834}\\[3pt]&=\frac{4.17}{4.336}\approx0.9617\end{aligned}\]</div>
+<p>注意兩個刻度的差別。<strong>834</strong> 用來選取排程中的位置，真正送入模型時間嵌入的是 \(\tau_2=1000t_2\approx961.72\)。</p>
+<div class="lab schedule-lab">
+<strong>選一步，對照 shift 前後的時間</strong>
+<div class="schedule-key"><span>原始比例 \(r_i\)（shift = 1）</span><span>採樣時間 \(t_i\)（shift = 5）</span></div>
+<div id="schedule"></div>
+<div id="schedule-readout" aria-live="polite"></div>
+</div>
+<p>這次的六步都使用固定的 \(\alpha=5\)。第六次仍在 \(t_6\approx0.5006\) 預測，下一個值 \(t_7=0\) 只標記停止。模型共跑六次，沒有第七次預測。</p>
+<p class="caption">對照 ComfyUI 的 <a data-code="comfy/samplers.py#L645-L651">Simple 取樣</a>、<a data-code="comfy/supported_models.py#L1498-L1507">Wan-Animate-2 預設 shift</a>、<a data-code="comfy/model_sampling.py#L289-L330">時間轉換</a>、<a data-code="comfy/model_sampling.py#L86-L97">速度回推與加噪</a> 和 <a data-code="comfy/k_diffusion/sampling.py#L1083-L1112">LCM 更新</a>。程式先建好 shift 後的時間表，再由 Simple 取值，與上面逐點代入相同。</p>
+<p>這次使用 Wan-Animate-2 Base 14B INT8，搭配 LightX2V I2V 14B 蒸餾 LoRA（rank 64、強度 1.0），CFG 為 1。論文的 Wan-Animate-2-Lite 是另外訓練的版本。</p>
+</section>
+<section data-id="shift" data-nav="3　α 怎麼改變採樣點" data-label="03　/　Flow Shift">
+<h2>為什麼 α 越大，採樣點越靠近高雜訊端？</h2>
+<p>把時間公式的分母拆開，就能看出 \(\alpha\) 放大了哪一項。</p>
+<div class="math">\[t=\frac{\alpha r}{(1-r)+\alpha r}\]</div>
+<p>固定原始比例 \(r\) 時，乾淨端的權重 \(1-r\) 不變，雜訊端的權重 \(r\) 乘上 \(\alpha\)。再除以兩者的總和，就得到新的雜訊比例 \(t\)。</p>
+<p>例如第 4 步 \(r=0.5\)，兩端原本各占一半。取 \(\alpha=5\) 時，雜訊端和乾淨端的權重比變成 5 比 1，所以 \(t=5/6\approx0.8333\)。</p>
+<div class="lab alpha-lab">
+<div id="alpha-figure">
+<h3>同樣六步，α 越大，採樣時間越靠近 1</h3>
+<div class="alpha-legend"></div>
+<div id="alpha-plot"></div>
+<div id="alpha-reading" aria-live="polite"></div>
+</div>
+<div class="alpha-ctrl">
+<label for="alpha-value">調整 α</label><input type="range" id="alpha-value" min="0.5" max="10" step="0.5" value="5"><output for="alpha-value" id="alpha-num">5</output><button id="alpha-reset">重設</button>
+</div>
+<div class="controls alpha-picks" aria-label="選擇要追蹤的步數"></div>
+<p class="caption">上圖固定原始比例 r，比較轉換後的 t。下圖把六個 t 放到同一條刻度上，從右往左讀。拖動 α 或選一步，觀察圈起的點。Kiara 實際使用固定的 α = 5，下方六步演算仍沿用這個設定。</p>
+</div>
+<p>推論從右邊的 \(t=1\) 往左走。當 \(\alpha=5\)，前兩步只從 1 降到 0.9617，第 6 步還在 0.5006。六次預測都落在高雜訊的這一半，最後的 \(t=0\) 只代表停止。</p>
+</section>
+<section data-id="lab" data-nav="4　逐步計算" data-label="04　/　Six model calls">
+<h2>追蹤一個 latent 數值</h2>
+<p>另取一個教學樣本，從 \(z_{t_1}=1.2\) 開始。按「下一步」或點選表格中的步號，對照這一步的結果與下一步的輸入。時間取自實際排程，初始值、預測速度與新雜訊是假設值。各步沿用未四捨五入的計算結果，表中顯示四位小數。</p>
+<div class="lab sampler">
+<div class="controls steps"><button id="prev">← 上一步</button><div id="steps"></div><button id="next">下一步 →</button></div>
+<div id="calculation" aria-live="polite"></div>
+<div class="controls"><button id="restart">回到第一步</button><span id="cost"></span></div>
+</div>
+<div id="trace"></div>
+<p>每次生成支都要跑完 40 個 block，每窗合計 240 次。原舞與動作提示固定，第一次就能將動作支各層的輸入以 INT8 快取到 CPU。取回特徵後，仍要重新投影 K、V。<a href="#dit/cache">逐層對照第 1 步和快取命中後的計算。</a></p>
+<p>首窗狀態、速度與乾淨估計的形狀都是 \([1,16,13,128,72]\)。第六步結束後，從乾淨估計 \(d_6\) 移除立繪格，剩下 12 個時格，一次解碼為 \(1+11\times4=45\) 幀。</p>
+</section>
+<section data-id="window" data-nav="4　下一窗怎麼接" data-label="04　/　Window boundary">
+<h2>第二窗只交付 45 幀，為什麼要解碼 49 幀？</h2>
+<p>第一窗交付第 0–44 幀。腳本把這一窗生成的最後一幀（第 44 幀）存成圖片，當作下一窗的<strong>續接幀</strong>。生成支用 VAE 重新編碼這張圖。動作支讀原舞第 44–89 幀。兩支看的是同一拍，人物外觀不同。</p>
+<p>節點把讀取起點 1 減去 1 幀重疊，從檔內索引 0 開始。45 個新幀加 1 個續接幀得到 46，接著重複原舞末幀 3 次，補到符合 \(4n+1\) 的 49 幀。</p>
+<table><thead><tr><th>解碼索引</th><th>對應內容</th><th>處理方式</th></tr></thead><tbody>
+<tr><td>0</td><td>第 44 幀的續接位置</td><td>略過，避免重播</td></tr>
+<tr><td>1–45</td><td>第 45–89 幀</td><td>保留 45 幀</td></tr>
+<tr><td>46–48</td><td>補齊長度的 3 幀</td><td>裁掉</td></tr></tbody></table>
+<p>新窗重新抽雜訊。跨窗傳遞的是一張生成圖，上一窗的 latent 與注意力狀態都不會一起帶過去。遇到切鏡，連這張圖也要清空。</p>
+<div class="links"><a href="#continue/anchor">看兩支實際收到的第 44 幀 →</a><a href="#continue/trim">切換窗口，檢查裁切範圍 →</a></div>
+</section>
+</article>
+
+<article data-id="continue" data-name="續接與切鏡">
+<header><span class="eyebrow">Continue motion　/　Window boundaries</span><h1>接著生成 45 幀，為什麼解碼出 49 幀？</h1>
+<p>開頭多的 1 幀來自上一段，讓角色接得上。尾端多的 3 幀用來湊滿 VAE 的最後一組。換一種切法，這兩個數字都可能改變。</p>
+<div class="links"><a href="#continue/offset">對齊原舞</a><a href="#continue/padding">試算補幀</a><a href="#continue/implementation">改成多幀續接</a></div></header>
+<section data-id="offset" data-nav="offset 與續接幀數" data-label="01　/　Frame alignment">
+<h2>offset 指向第一張新幀，續接幀數決定往前讀幾張</h2>
+<p>在這個流程裡，<strong>offset</strong>（<code>video_frame_offset</code>）填的是第一張新幀在原舞檔裡的索引，從 0 算起。<strong>續接幀數 \(k\)</strong> 是生成支實際採用的上一段尾幀數。為了讓兩支從同一拍開始，動作支會從 offset 往前退 \(k\) 幀。</p>
+<div class="lab ct-lab" id="ct-align">
+<h3>固定從第 45 幀開始生成</h3>
+<div class="controls" role="group" aria-label="原舞檔範圍"><button data-file="cut" aria-pressed="true">預先裁切</button><button data-file="full" aria-pressed="false">完整原舞</button></div>
+<div class="controls ct-k" role="group" aria-label="對齊圖的續接幀數"></div>
+<div id="ct-axis" aria-live="polite"></div>
+</div>
+<p>以續接 1 幀為例，完整原舞要算 \(45-1=44\)，裁過的檔案則算 \(1-1=0\)。兩者都讀到原片第 44 幀。<strong>只換檔案，接回來的生成圖仍然只有一張。</strong></p>
+<details class="ct-note"><summary>如果原舞檔前面留得不夠長呢？</summary>
+<p>節點的實際讀取起點為 \(\max(0,\mathrm{offset}-k)\)。例如想接 5 幀，檔案卻從第 44 幀才開始，往前退最多只能讀到第 44 幀，缺了第 40–43 幀。裁檔時就要把這些原舞畫面一起留下。</p></details>
+</section>
+<section data-id="padding" data-nav="尾端要補幾幀" data-label="02　/　Temporal compression">
+<h2>首幀單獨一格，後面每 4 幀共用一格</h2>
+<p>先把 \(k\) 張續接幀和 \(n\) 張新幀排在一起。第一張單獨編碼，剩下的每 4 張壓成一個 latent 時格。最後一組若只有 1 張，就得補 3 張。剛好滿 4 張時，連一張都不用補。</p>
+<p>下圖沿用上面的續接幀數，假設原舞已裁到最後一張新幀。每個框代表一個時格，框內每條代表一幀。生成支送進模型的遮罩用 1 標示已知、0 標示待生成。</p>
+<div class="lab ct-lab" id="ct-pack">
+<h3>調整新幀數，看最後一組怎麼湊滿</h3>
+<div class="controls ct-k" role="group" aria-label="補幀圖的續接幀數"></div>
+<div class="ct-range"><label for="ct-count">新幀數</label><input type="range" id="ct-count" min="4" max="60" value="45"><output for="ct-count" id="ct-n">45</output></div>
+<div class="controls ct-counts" role="group" aria-label="常用新幀數"><button data-n="40">40 幀</button><button data-n="44">44 幀</button><button data-n="45">45 幀</button><button data-n="46">46 幀</button></div>
+<div id="ct-groups" aria-live="polite"></div>
+</div>
+<h3>為什麼要先減 1，再除以 4？</h3>
+<p>第一張已經有自己的時格。只把剩下的 \(n+k-1\) 張除以 4，向上取整得到組數 \(g\)。腳本再把送進節點的長度 \(L\) 補到 \(1+4g\)。</p>
+<div class="math">\[g=\left\lceil\frac{n+k-1}{4}\right\rceil,\qquad L=1+4g\]</div>
+<p>以 1 張續接幀加 45 張新幀為例，扣掉首幀後還有 45 張，能排 11 組，剩 1 張。第 12 組補 3 張，總長就是 \(1+4\times12=49\) 幀。若直接把 46 傳給節點，它會向下取整，只配置 12 個影片時格，解碼只能得到 45 幀。</p>
+<p>在我們的裁檔流程裡，<strong>動作支</strong>重複原舞最後一幀來補齊。<strong>生成支</strong>的條件影片只在開頭放續接幀，其餘位置都填灰底。末尾多生成的畫面會裁掉，成片裡沒有多插動作。</p>
+</section>
+<section data-id="implementation" data-nav="改成多幀續接" data-label="03　/　Implementation">
+<h2>要接回 5 幀，得先讓節點收到 5 張生成圖</h2>
+<p><a href="https://github.com/Wan-Video/Wan-Animate-2/blob/main/pipelines/wan_animate_2_pipeline.py#L736-L751">Wan 官方推論程式</a>把 <code>first_num</code> 設為 1。我們用的 <a data-code="comfy_extras/nodes_wan.py#L1266-L1269">ComfyUI 節點</a>也把 <code>CONTINUE_MOTION_FRAMES</code> 設為 1。即使送入 5 張圖，這版節點也只取最後一張。上圖的 5 幀是推算，尚未實測生成效果。</p>
+<ol>
+<li><strong>腳本準備兩支輸入。</strong>若要交付原片第 45–89 幀，先取上一段生成的第 40–44 幀，再裁原舞第 40–89 幀。這份檔案的 offset 是 5。總共需要 50 幀，補到 53 幀。</li>
+<li><strong>節點編碼並建立遮罩。</strong>把節點上限調成 5 後，<a data-code="comfy_extras/nodes_wan.py#L1322-L1361">現有流程</a>會回退原舞起點、重新做 VAE 編碼，並把開頭 2 個影片時格標為已知。立繪還會另佔 1 格。</li>
+<li><strong>下游只取新幀。</strong>節點<a data-code="comfy_extras/nodes_wan.py#L1392">回傳略過幀數</a>，由 <code>ImageFromBatch</code> 保留解碼索引 5–49。前 5 幀已經播過，末尾 3 幀只為補齊長度。</li>
+</ol>
+<details class="ct-note"><summary>為什麼用 5 幀示範，不能直接改成 2 幀嗎？</summary>
+<p>這版節點用完整時格標記已知區間。1、5、9 幀剛好佔滿 1、2、3 格。若只把上限改成 2，節點仍算出 1 個已知影片時格，解碼後也只提示略過 1 幀。要處理這種未滿一組的續接，還得另外處理遮罩與裁切。</p></details>
+</section>
+<section data-id="anchor" data-nav="實例 · 兩張第 44 幀" data-label="04　/　Kiara · Two inputs">
+<h2>回到 Kiara 實例，兩支都從第 44 幀開始</h2>
+<p>首窗交付第 0–44 幀。第二窗實際採用 1 張續接幀和 45 張新幀，以下都用這組設定。</p>
+<div class="anchor-pair">
+<figure data-img="continue-gen.png" data-alt="第一窗生成的第 44 幀">生成支 · 上一窗的尾幀（續接幀）<br>把新角色的外觀與姿勢帶進下一窗。</figure>
+<figure data-img="continue-ref.png" data-alt="原舞導引檔的第 44 幀">動作支 · 原舞的第 44 幀<br>從相同動作開始，接著讀原舞第 45–89 幀。</figure>
+</div>
+<h3>①　生成支接收 continue_motion</h3>
+<p>腳本從上一窗的 Wan 生成影片取最後一幀，另存成 <code>window-0045-preceding.png</code>。<code>LoadImage</code> 讀回這張續接幀（RGB 影像），尺寸為 1 × 1024 × 576 × 3，交給 <code>WanAnimate2ToVideo.continue_motion</code>。此時人物仍在灰底上，還沒合回舞台。</p>
+<p>節點把這張圖放在 49 幀條件影片的開頭，後面接 48 幀灰底，整段重新做 VAE 編碼。立繪另外編碼，放到最前面的第 0 時格。上一窗的 latent、注意力狀態和動作快取都不會直接交給下一窗。</p>
+<h3>②　動作支讀取對應的原舞</h3>
+<p><code>window-0045-driving.mp4</code> 包含原片第 44–89 幀。第一張新幀在檔內索引 1，往回讀一張就對上上一窗的尾幀。片尾複製第 89 幀三次，讓動作支和生成支一樣長。</p>
+</section>
+<section data-id="slots" data-nav="兩支的時格與遮罩" data-label="05　/　Kiara · Latent slots">
+<h2>同樣 49 幀，生成支多一格立繪</h2>
+<p>49 幀壓成 \(1+48/4=13\) 個影片時格。生成支再加 1 格立繪，動作支直接保留 13 格。下表用兩支對齊後的時間座標 \(f\)，動作支內部的索引為 \(f-1\)。</p>
+<div id="slot-map"></div>
+<p>表裡是送進 DiT 的遮罩值，已知為 1，未知為 0。節點先用 0 標記已知位置，<a data-code="comfy/model_base.py#L1701-L1712">模型輸入層</a>再反轉並複製成 4 個通道。生成支的條件影片只有續接幀已知，原舞則每格都已知。兩支首個影片時格的時間座標都設為 1，<a href="#rope/grid">Time-Align RoPE</a> 在這次工作流中把生成支的欄編為 0–35，原舞接著編為 36–71。</p>
+<h3>重新抽雜訊，重跑六步</h3>
+<p>Kiara 首窗種子為 2026120202。第二窗使用 2026120247，重新抽取 1 × 16 × 14 × 128 × 72 的雜訊。加上 4 通道遮罩和 16 通道影像條件，生成支得到 36 通道。動作支則把原舞特徵放在遮罩的兩側。</p>
+<div id="resume-comparison"></div>
+<a href="#dit/block" data-resume>用續窗尺寸追蹤每個 block →</a>
+</section>
+<section data-id="trim" data-nav="立繪格與續接幀" data-label="06　/　Trim and decode">
+<h2>解碼前先去掉立繪，解碼後只留新幀</h2>
+<ol>
+<li><strong>去掉立繪時格。</strong>採樣完成後，<code>TrimVideoLatent</code> 取 <code>WanAnimate2ToVideo</code> 的第 4 個輸出，沿時間軸裁掉開頭 1 格。生成 latent 從 1 × 16 × 14 × 128 × 72 變成 1 × 16 × 13 × 128 × 72。</li>
+<li><strong>解碼。</strong><code>VAEDecode</code> 把 13 個時格還原為 \(1+12\times4=49\) 幀。索引 0 是<strong>續接幀的位置</strong>，對應上一窗已播過的第 44 幀。</li>
+<li><strong>只取新幀。</strong><code>ImageFromBatch</code> 從 <code>WanAnimate2ToVideo</code> 的第 5 個輸出取得起點 1，長度設為 45，保留索引 1–45。略過索引 0 和末尾索引 46–48，交付影片第 45–89 幀。這個接點沒有做淡化。</li>
+</ol>
+<div class="lab window-lab">
+<h3>切換實際窗口，對照保留與捨棄的幀</h3>
+<div id="window-presets" class="controls"></div>
+<div id="window-example" aria-live="polite"></div>
+</div>
+<p>色條每一格代表一幀。橘色是續接幀對應的位置，綠色是這一窗交付的新幀，灰色是補齊長度的幀。解碼索引從每窗的 0 開始，影片幀號則跨窗連續計算。</p>
+</section>
+<section data-id="reset" data-nav="Mori 切鏡重設" data-label="07　/　Shot reset">
+<h2>第 40 幀接著跳，第 80 幀換鏡重來</h2>
+<figure data-img="cuts.jpg" data-alt="Mori 三個不同鏡位">Mori 的舞台、攝影角度與人物站位都會隨切鏡改變。每鏡沿用立繪和服裝描述，分開決定起始姿勢。</figure>
+<p>第一鏡的首窗保留第 0–39 幀。第二窗把生成的第 39 幀交給 <code>continue_motion</code>，再讀原舞第 39–79 幀。40 個新幀加 1 個續接幀正好是 41 幀，解碼後略過第一幀，就能接上第 40–79 幀。</p>
+<p>第 80 幀進入第二鏡。這時不傳上一張生成圖。原舞另切成從第 80 幀開始的新檔，所以 offset 歸零。若直接讀整支原舞，offset 就是 80，續接幀數仍是 0。角色立繪仍在第 0 時格，影片格的生成條件遮罩全部回到 0，新鏡頭的姿勢和構圖由新原舞決定。</p>
+<p>最後在原時間軸逐幀比對手勢、衣裝、人物大小與站位。若原片有切鏡，兩邊都要在同一幀換景。</p>
+<div class="links"><a href="#continue/trim">對照 Mori 三個窗口 ↑</a><a href="#demo">回到同步影片 →</a></div>
+</section>
+</article>
+
+<article data-id="results" data-name="實驗與限制">
+<header><span class="eyebrow">Experiments　/　Failure analysis</span><h1>畫面破了，要重跑哪一步？</h1><p>把同一幀的控制輸入、生成原片、空舞台、遮罩與合成結果排在一起。找到第一個出錯的地方，才知道該改什麼。</p></header>
+<section data-id="input" data-nav="先看輸入" data-label="01　/　Inputs">
+<h2>原舞還在，骨架已經消失</h2>
+<figure data-img="skeleton.jpg" data-alt="第 679 和 680 幀的骨架偵測">原舞和 DWPose 骨架交錯排列。第 679 幀仍有骨架，第 680 幀舞者還在，骨架圖卻近乎全黑。</figure>
+<p>早期 VACE 路線依賴骨架控制，少了一幀就先檢查姿勢偵測。另一組 Wan2.2-Animate Replacement 試驗則收到完整的 45 幀姿勢、臉部、遮罩和背景，生成後的臉仍然泛白。兩次試驗需要檢查的環節不同。</p>
+</section>
+<section data-id="ab" data-nav="六步和十步" data-label="02　/　Controlled trials">
+<h2>加到十步，能修好白邊嗎？</h2>
+<p>固定同一段 13 幀影片和種子 2026111903，以 A 為基準分別改步數或解析度。</p>
+<table><thead><tr><th>組別</th><th>寬 × 高</th><th>步數</th><th>比較方式</th></tr></thead><tbody>
+<tr><td>A</td><td>448 × 768</td><td>6</td><td>檢查眼睛、嘴型和臉部穩定度</td></tr>
+<tr><td>B</td><td>448 × 768</td><td>10</td><td>與 A 比較多算四步的差異</td></tr>
+<tr><td>C</td><td>576 × 1,024</td><td>6</td><td>與 A 比較提高解析度的差異</td></tr></tbody></table>
+<p>合成後的白邊仍在，遮罩刪掉的像素也沒有回來。定版採用 C，另外修正遮罩。這三組沒有測高解析度十步，無法據此判定哪個步數的臉部品質最佳。</p>
+</section>
+<section data-id="mask" data-nav="第 517 幀" data-label="03　/　Compositing">
+<h2>束腰在生成原片裡，合成後卻透出碎石</h2>
+<figure data-img="mask.jpg" data-alt="Mori 第 517 幀的束腰修復">左圖是 Wan 原片，中圖是漏遮後的合成，右圖改用服裝完整的幀重新追蹤遮罩。</figure>
+<p>這次只需要重算受影響區段的遮罩。Kiara 的靴子碰底則在生成原片就看得到，所以只重跑那段 45 幀，在輸入四周留白後，碰到底邊的影格從 42 幀降至 0 幀。</p>
+<p>兩段影片仍可能出現手指變形、接縫手勢略跳或髮絲邊緣不穩。<a href="#demo">回去逐幀看對照影片 →</a></p>
+</section>
+<section data-id="sources" data-nav="教材與來源" data-label="04　/　Sources">
+<h2>教材、論文與實作</h2>
+<ul>
+<li>Jason，<a data-ref="stable/sd3">《從去噪，到一次生成》</a>。本報告沿用該教材的分頁設計、閱讀導覽與 Flow Matching 記號。</li>
+<li><a href="https://arxiv.org/abs/2608.06009">Wan-Animate-2 論文</a>，Figure 1 與第 2、3 節，涵蓋資料配對、模型架構與注意力訓練。</li>
+<li>本機 ComfyUI 版本 <code>7c4390a6</code> 的 <a data-code="comfy/ldm/wan/model_animate2.py">雙分支注意力</a>、<a data-code="comfy_extras/nodes_wan.py">影片條件節點</a>與 <a data-code="comfy/k_diffusion/sampling.py">LCM 採樣器</a>。欄號位移與快取說明限於這個實作。</li>
+<li>尺寸推導使用 <a data-code="comfy/ldm/wan/model.py">Wan 共用層</a>、<a data-code="comfy/ldm/wan/vae.py">因果 3D VAE</a> 與 <a data-code="comfy/model_base.py">條件遮罩及模型輸入</a>。窗口設定取自 Kiara 的 window-0000、0045 與 Mori 的 window-0000、0040、0080 五份 ComfyUI 工作流。</li>
+<li>影片、手動選格與實驗結果來自 Kiara 和 Mori 的本機換角紀錄。首窗採樣種子為 2026120202，與臉部試驗不同。</li>
+</ul>
+</section>
+</article>
+</main>
+<footer class="site-footer"><span>AI 讀書會　／　舞蹈影片換角</span><a href="#demo">回到成果展示 ↑</a></footer>
+<dialog class="figure-dialog"><div class="figure-toolbar"><h2></h2><button class="btn" id="zoom">原始尺寸</button><button class="btn" id="close">關閉</button></div><div class="figure-stage"><img alt=""></div></dialog>
+</body></html>

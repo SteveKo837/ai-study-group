@@ -1,0 +1,50 @@
+.fm-example,.schedule-lab,.mix-demo{padding:clamp(12px,2vw,25px);margin:22px 0;font-variant-numeric:tabular-nums}
+.fm-origin,.fm-estimate,.fm-mean{text-align:center;font-weight:600;padding:11px 6px}
+.fm-origin{background:#183f45;color:#fff;border-radius:5px}
+.fm-example svg{width:100%;height:38px;display:block;stroke:#709e97;fill:none;stroke-width:2}
+.fm-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fm-choices div{text-align:center;background:#e9f3ef;padding:12px 0;color:#11584f}
+.fm-choices b{display:block;font-size:.93em}
+.fm-mean{margin-top:8px}
+.fm-estimate{color:#11584f;background:#daf0e9}
+.mix-bar{display:flex;height:29px;border-radius:4px;overflow:hidden;margin:14px 0 8px}
+.mix-bar i:first-child,.mix-labels > span:first-child:before{background:#087466}
+.mix-bar i:last-child,.mix-labels > span:last-child:before{background:#315f9b}
+.mix-labels,.schedule-key{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:space-between;font-size:.94em}
+.mix-labels > span:before,.schedule-key > span:before{content:'';display:inline-block;width:.8em;height:.8em;margin-right:.4em;border-radius:2px}
+.schedule-key{justify-content:start;margin:10px 0}
+.schedule-key > span:first-child:before,#schedule i:first-child{background:#9badba}
+.schedule-key > span:last-child:before,#schedule i:last-child{background:#087466}
+#schedule{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;text-align:center}
+#schedule button{min-width:0;display:grid;gap:2px;border-radius:6px;border:2px solid transparent;color:var(--ink);background:#f5f8f8;padding:6px;font-size:.95rem}
+#schedule button[aria-pressed=true]{border-color:#126f64;background:#e8f5f1}
+#schedule button b{color:var(--green)}
+#schedule button:hover{border-color:#659b95}
+.schedule-bars{display:flex;justify-content:center;gap:4px;height:130px;align-items:flex-end;border-bottom:1px solid #bacdca}
+.schedule-bars i{width:31%;border-radius:3px 3px 0 0}
+.tick-journey{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;text-align:center;margin-top:17px}
+.tick-journey div{position:relative;font-size:.92em}
+.tick-journey strong{display:block;color:var(--green);font-size:1.25em}
+.tick-journey div+div:before{content:'→';position:absolute;left:-18px;top:24%;color:#5d7875}
+#schedule-readout .math,#mix-formula .math{margin:12px 0 0;padding:11px 6px}
+#panel-sampling .math{max-width:100%}
+@media(max-width:680px){
+ #schedule{grid-template-columns:repeat(3,1fr)}
+ .schedule-bars{height:72px}
+ .tick-journey{grid-template-columns:repeat(2,1fr);gap:10px 16px}
+ .tick-journey div:nth-child(3):before{display:none}
+ .fm-choices{gap:3px}
+ .fm-choices b{font-size:clamp(10px,2.7vw,15px)}
+ .fm-mean,.fm-estimate,.fm-origin{font-size:.84em;padding-inline:0}
+ #panel-sampling .math{font-size:clamp(.76rem,3.5vw,1rem);padding-inline:4px}
+ #panel-sampling .lab{padding-inline:10px}
+ #panel-sampling .mix-labels{font-size:.84rem;gap:4px}
+}
+/* Scope the visually hidden MathML to the same scroll container as its visible formula. */
+.table-wrap,.math,.katex{position:relative}
+#window-example .window-key{font-variant-numeric:tabular-nums;gap:4px 16px}
+#window-example .window-key span{font-weight:550}
+#window-example .window-strip{margin:12px 0 4px}
+#window-example .window-strip i{min-width:0}
+.window-legend{display:flex;flex-wrap:wrap;gap:6px 22px;margin:16px 0 6px}
+.window-legend b{font-weight:600}
